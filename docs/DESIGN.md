@@ -222,7 +222,7 @@ child_process 会绕过 Session sandbox mode、凭证擦除、超时/输出上�
 | --- | --- |
 | 快照 | `hive board --json`、`hive-tasks list --json`、`hive-tasks stats --json`、`hive roles list --json` |
 | 快照探针 | `git for-each-ref --format=%(refname) refs/hive/v1`、`git cat-file -p refs/hive/v1/mode` |
-| 动作 | `init add plan claim done fail retry block renew mode learn recall verdict run commit doctor roles-add roles-remove remove` |
+| 动作 | `init add plan claim done fail retry renew mode learn recall verdict run commit doctor roles-add roles-remove remove` |
 
 动作表沿用 `hive-panel/src/actions.js` 的 argv 构造；每个字段先校验（id/agent/ttl/sha/mode/整数范围/
 字符串长度/NUL），再作为独立 argv token 用单引号严格转义：

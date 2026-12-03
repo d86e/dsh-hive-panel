@@ -37,10 +37,10 @@ the Hive CLI writes them.
 
 | Capability | What it means |
 | --- | --- |
-| **A Hive tab in the conversation** | Board lanes (pending, claimed, done, blocked, failed), card details and the event tail, scoped to the Session's repository |
+| **A Hive tab in the conversation** | Board lanes (pending, claimed, done, failed), card details and the event tail, scoped to the Session's repository |
 | **Initialise from the tab** | Run `hive init` on an uninitialised repository and start using it immediately |
 | **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and splits goals into cards instead of writing code. `/queen off` exits; `/queen on` (or the panel action) re-enters |
-| **Card actions** | Claim, complete, fail, retry, block, renew, run a round and more — from the card you are looking at |
+| **Card actions** | Claim, complete, fail, retry, renew, run a round and more — from the card you are looking at |
 | **Runner strip** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, per-repository supervisor state (idle, running, paused), live worker counts and pause/resume |
 | **Read-only by default** | Watching the board is safe out of the box; mutations are opt-in |
 

@@ -134,7 +134,7 @@ these top-level fields:
 
 ## 6. Action catalog
 
-Actions: `init add plan claim done fail retry block renew mode learn recall verdict run
+Actions: `init add plan claim done fail retry renew mode learn recall verdict run
 commit doctor roles-add roles-remove remove` plus the host-memory actions `queen-on`
 and `queen-off`.
 

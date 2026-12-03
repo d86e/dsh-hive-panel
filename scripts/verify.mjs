@@ -154,8 +154,8 @@ const host = await import(pathToFileURL(files.host).href + '?verify=' + Date.now
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
-assert.equal(host.ACTION_NAMES.length, 19)
-for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
+assert.equal(host.ACTION_NAMES.length, 18)
+for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 ok('host half has no proxy code; exports the native route + action allowlist')
@@ -395,7 +395,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(catalog.body.actions.includes('roles-add'))
   assert.ok(catalog.body.actions.includes('roles-remove'))
   assert.ok(catalog.body.actions.includes('remove'))
-  assert.equal(catalog.body.actions.length, 21)
+  assert.equal(catalog.body.actions.length, 20)
   const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
   assert.equal(unknown.status, 400)
   assert.equal(unknown.body.error.code, 'hive/unknown-op')

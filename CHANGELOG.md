@@ -1,3 +1,25 @@
+## [0.2.0] - 2026-12-04
+
+### Changed
+
+- The Hive tab has four lanes (pending / claimed / done / failed), matching hive-tasks
+  1.6.0. The blocked lane and its filter chip, copy and styles are gone; a failed card
+  keeps the retry action.
+- Wide boards lay the four lanes out from 820px of container width, each lane at least
+  200px; narrower boards keep the state chips and the single card list. Lane cards keep
+  12px horizontal padding, a 14px title and a 12px meta line.
+- The shared renderer and stylesheet are re-synced from hive-panel 0.4.0 and the browser
+  bundle is rebuilt.
+
+### Removed
+
+- The `block` action from the native allowlist. Record a failure with `fail` and requeue
+  it with `retry`.
+
+### Tests
+
+- `npm run check` passes with the action catalog at 18 allowlisted actions.
+
 ## [0.1.8] - 2026-12-04
 
 ### Fixed
