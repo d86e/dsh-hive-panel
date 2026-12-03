@@ -226,7 +226,7 @@ dsh-hive-panel/scripts/hive-exec-demo.mjs:184  ctx.connection.fetch.register 可
 ## 5. 可运行验证（不启动/重启任何 DSH 进程）
 
 ```bash
-cd /Users/admin/Codes/dsh-hive-panel
+cd /path/to/dsh-hive-panel
 node scripts/verify-queen-activation.mjs
 # ok 1 - section renders nothing before enter and never leaks to another session
 # ok 2 - enter() verifies refs/hive/v1 and renders .hive/roles/queen.md from the next assembly

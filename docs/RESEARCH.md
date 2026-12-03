@@ -2,7 +2,7 @@
 
 > 研究对象：本机安装版 **DSH 0.2.2-rc.5**（`/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh`）。
 > 证据路径简写：以下 `$D` = `app.asar/dsh/node_modules/@deepseek-ai/`；行号取自包内 `src/*.ts`，运行时加载同包 `lib/*.js`（同一发布物）。
-> 可运行证据：`node scripts/verify-host-exec.mjs` → **10 checks passed**，其中第 10 项跑真实 CLI：同一 `hive-tasks list --json` 在 `cwd=/tmp/hive-demo` 得到 7 张卡、在 `cwd=/Users/admin/Codes/dsh-hive-panel` 得到 0 张。
+> 可运行证据：`node scripts/verify-host-exec.mjs` → **10 checks passed**，其中第 10 项跑真实 CLI：同一 `hive-tasks list --json` 在 `cwd=/tmp/hive-demo` 得到 7 张卡、在 `cwd=/path/to/dsh-hive-panel` 得到 0 张。
 > 决策证据：Jev `choice` = 推荐路径，confidence **0.976**（直接 execFile 0.015、保留 7717 代理 0.006、Typert Remote 0.002）。
 
 ## 0. 结论（先看这里）
@@ -35,7 +35,7 @@ client 面板 (右侧栏 tab, 知道 sessionId)
 能，先例就在本机：`dsh-hive-runner/index.js:8-20` 在 host 插件里 `promisify(execFile)`，并把它包成 tool（`:102`、`:114`、`:122`）。
 
 ```js
-// /Users/admin/Codes/dsh-hive-runner/index.js:8-20（现状先例）
+// /path/to/dsh-hive-runner/index.js:8-20（现状先例）
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 const exec = promisify(execFile);
@@ -245,7 +245,7 @@ DSH 本体：**零改动**。
 ## 7. 可运行证据
 
 ```bash
-cd /Users/admin/Codes/dsh-hive-panel
+cd /path/to/dsh-hive-panel
 node scripts/verify-host-exec.mjs
 # ok 1  - demo exports the expected inject list, /api/hive-panel Fetch route and /hive-panel RPC channel
 # ok 2  - apply() registers ctx.connection.fetch.register({ path: "/api/hive-panel" }) with its disposer
@@ -256,7 +256,7 @@ node scripts/verify-host-exec.mjs
 # ok 7  - unknown session fails cleanly; a cold session resolves cwd from sessionPersistence.stat().header.cwd
 # ok 8  - snapshot fans out to "hive board --json" + "hive-tasks list --json" in parallel
 # ok 9  - transport:"rpc" registers ctx.connection.rpc.handle("/hive-panel") with the same bridge
-# ok 10 - real hive-tasks runs in cwd=/tmp/hive-demo (7 cards, 124 ms) vs cwd=/Users/admin/Codes/dsh-hive-panel (0 cards)
+# ok 10 - real hive-tasks runs in cwd=/tmp/hive-demo (7 cards, 124 ms) vs cwd=/path/to/dsh-hive-panel (0 cards)
 # 10 checks passed
 ```
 
@@ -283,5 +283,5 @@ node scripts/verify-host-exec.mjs
 | Connection 认证 | `$D/dsh-client-connection/src/rpc-host.ts:253-280` |
 | 组合位置 | `$D/dsh-base/cordis.patch.yml:234,240,243,249,278`；`$D/dsh-web-app/cordis.patch.yml:238,517`；`$D/dsh-web-app/presets/standard.patch.yml:21` |
 | Typert Remote 依赖生成 | `$D/dsh-typert-protocol/src/index.ts:236-320,404`；`$D/dsh-api-gateway/src/index.ts:881-905`；`$D/dsh-api-gateway/src/client/index.ts:214-259`；`$D/dsh-typert-loader/README.md`；`$D/dsh-api-remotes/README.md` |
-| 现状面板 | `/Users/admin/Codes/dsh-hive-panel/lib/index.js:31,233`；`lib/client.js:1299` |
-| 直接 execFile 先例 | `/Users/admin/Codes/dsh-hive-runner/index.js:8-20` |
+| 现状面板 | `/path/to/dsh-hive-panel/lib/index.js:31,233`；`lib/client.js:1299` |
+| 直接 execFile 先例 | `/path/to/dsh-hive-runner/index.js:8-20` |

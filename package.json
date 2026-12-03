@@ -1,8 +1,8 @@
 {
   "name": "dsh-hive-panel",
   "version": "0.1.0",
+  "description": "Hive board and queen mode inside DSH Web: a conversation view scoped to the Session's repository, with allowlisted task-card actions over DSH's shell seam.",
   "type": "module",
-  "description": "Third-party DSH Web panel for the Hive board: a same-origin Connection Fetch route executed through DSH's shell seam, a Conversation View tab, and per-Session queen activation.",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -12,10 +12,40 @@
   "files": [
     "cordis.patch.yml",
     "lib",
-    "docs",
+    "src",
     "scripts",
-    "README.md"
+    "docs",
+    "SPEC.md",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "npm run check",
+    "verify": "node scripts/verify.mjs",
+    "check": "node --check lib/index.js && node --check lib/queen.js && node --check lib/client.js && node scripts/verify.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "hive",
+    "agents",
+    "swarm",
+    "multi-agent",
+    "web-ui",
+    "task-board",
+    "queen"
+  ],
+  "license": "MIT",
+  "author": "Tommy <thf85@qq.com>",
+  "publishConfig": {
+    "access": "public"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -34,12 +64,5 @@
         "desktop"
       ]
     }
-  },
-  "engines": {
-    "node": ">=22.19"
-  },
-  "scripts": {
-    "verify": "node scripts/verify.mjs",
-    "check": "node --check lib/index.js && node --check lib/queen.js && node --check lib/client.js && node scripts/verify.mjs"
   }
 }

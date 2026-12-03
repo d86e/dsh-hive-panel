@@ -1,53 +1,118 @@
+<div align="center">
+
 # dsh-hive-panel
 
-DSH Web 会话右侧的「Hive」/「蜂群」标签页：读当前会话所在仓库的 Hive 状态，可以初始化仓库、看看板、给女王下目标。
+**English** · [简体中文](README.zh-CN.md)
 
-- 仓库 = 会话的 cwd。浏览器不传路径，host 从活会话（或冷会话的持久化记录）解析。
-- 看板是 DSH 上的一条同源路由 `/api/hive`，没有独立服务、没有 7717 端口，也不需要装 `hive-panel`（那是给 DSH 之外用的独立看板）。
-- 所有 Hive 命令都通过 DSH 的命令执行层（`ctx.shell`）执行，遵循当前会话的 sandbox 策略和固定动作白名单。
-- 初始化成功后当前会话进入女王模式：只拆卡，不写代码；`/queen off` 退出。
+**A Hive board and a queen inside DSH Web.** One conversation view that reads the Hive
+state of the Session's repository, initialises it, and turns a goal into task cards.
 
-## 安装
+[![CI](https://img.shields.io/github/actions/workflow/status/d86e/dsh-hive-panel/ci.yml?style=for-the-badge&logo=github)](https://github.com/d86e/dsh-hive-panel/actions)
+[![npm](https://img.shields.io/npm/v/dsh-hive-panel?style=for-the-badge&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-hive-panel)
+[![License](https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D22.19-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org)
 
-面向 **desktop profile**（DSH Desktop 应用启动的那个 profile）。它被 Electron 独占——`dsh plugin --profile desktop ...` 会直接报：
+</div>
 
-```text
-error: profile "desktop" is managed exclusively by the Electron application
-```
+---
 
-所以只能手工改 profile 的两处，再装依赖、再重启应用。
+[Hive](https://github.com/d86e/hive) coordinates a swarm of coding agents inside git: task
+cards, path leases, a presence board and a commit-time merge, all as refs and files in the
+repository itself. **dsh-hive-panel** brings that state into DSH Web as one conversation
+view, so you can watch the board, plan with a queen and act on cards without leaving the
+Session.
 
-1. 编辑 `~/.dsh/profiles/desktop/package.json`：
+Two halves install together:
 
-```diff
-   "dependencies": {
-+    "dsh-hive-panel": "link:/Users/you/Codes/dsh-hive-panel",
-   },
-   "dsh": {
-     "profile": {
-       "bundles": [
-+        "dsh-hive-panel"
-       ]
+- a **host half** inside the DSH process, which resolves the current Session's repository,
+  reads Hive state and runs a fixed catalog of Hive commands through DSH's own shell seam;
+- a **browser half** that adds the Hive (蜂群) view to the conversation.
+
+The repository is always the Session's working directory: the browser never sends a path
+and nothing is configured per project. There is no extra port, no sidecar dashboard and no
+second source of truth — every card, lease and event stays in git and `.hive/`, exactly as
+the Hive CLI writes them.
+
+## What you get
+
+| Capability | What it means |
+| --- | --- |
+| **A Hive tab in the conversation** | Board lanes (pending, claimed, done, blocked, failed), card details and the event tail, scoped to the Session's repository |
+| **Initialise from the tab** | Run `hive init` on an uninitialised repository and start using it immediately |
+| **Queen mode** | After initialisation, the current Session plans and splits goals into cards instead of writing code; `/queen off` exits |
+| **Card actions** | Claim, complete, fail, retry, block, renew, run a round and more — from the card you are looking at |
+| **Runner strip** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, per-repository supervisor state (idle, running, paused), live worker counts and pause/resume |
+| **Read-only by default** | Watching the board is safe out of the box; mutations are opt-in |
+
+## Requirements
+
+- DSH Web with the `desktop` (or `web`) profile, version 0.2.2-rc.5 — the version the
+  plugin declares compatibility with.
+- Node 22.19 or newer (the DSH runtime).
+- The Hive CLI packages: [`@d86e/hive`](https://github.com/d86e/hive) and
+  [hive-tasks](https://github.com/d86e/hive-tasks). `hive-runner` and `merge-on-commit`
+  are optional; their actions are disabled when the binaries are not configured.
+- [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is optional; it adds the
+  resident supervisor and its status strip.
+
+## Install
+
+The **desktop** profile is managed by the DSH Desktop application, so
+`dsh plugin --profile desktop ...` refuses to edit it. Edit it by hand:
+
+1. In `~/.dsh/profiles/desktop/package.json`, add the linked checkout to
+   `dependencies` and the package name to `dsh.profile.bundles`:
+
+   ```diff
+     "dependencies": {
+   +    "dsh-hive-panel": "link:/path/to/dsh-hive-panel",
+     },
+     "dsh": {
+       "profile": {
+         "bundles": [
+   +       "dsh-hive-panel"
+         ]
+       }
      }
-   }
-```
+   ```
 
-`link:` 后面写这个插件在本机的绝对路径；`bundles` 里加包名，host 插件和浏览器 bundle 才会一起装载。JSON 逗号按实际位置调整：新行后面还有依赖就保留行尾逗号，是最后一项就去掉。
+   Keep the JSON valid: leave the trailing comma only when another entry follows.
 
-2. 在 profile 目录安装依赖：
+2. Install the profile dependencies:
 
-```bash
-cd ~/.dsh/profiles/desktop
-pnpm install
-```
+   ```bash
+   cd ~/.dsh/profiles/desktop && pnpm install
+   ```
 
-3. 完全退出并重新打开 DSH Desktop。刷新页面不够：host 插件和浏览器 bundle 都在启动时装载。
+3. Quit DSH Desktop completely and start it again. Refreshing the page is not enough:
+   host plugins and browser bundles are loaded at startup.
 
-装好后，会话的标签栏会多出「Hive」（中文界面「蜂群」）。
+After the restart the conversation view has an extra **Hive** entry (labelled 蜂群 in a
+Chinese UI).
 
-## 配置
+For a CLI-managed profile such as `web`, the same two edits work; the profile just
+restarts with `dsh web` instead of the desktop app.
 
-插件自带默认配置（`writable: false`）。要改就在你的 profile 的 `cordis.patch.yml`（用户 patch 层）里按 id 覆盖：
+## Five-minute quickstart
+
+1. **Install** the plugin as above and restart DSH.
+2. **Open a Session** in a git repository you want the swarm to work on. The Session's cwd
+   is the repository; the panel never asks for a path.
+3. **Open the Hive view.** On a repository that is not initialised yet, click
+   **Initialise Hive**. This writes the role files, hooks and coordination refs — and
+   needs writes enabled (see [Configuration](#configuration)).
+4. **Become the queen.** A successful initialisation marks the current Session as the
+   queen: it only plans and splits cards, it does not edit code. Tell it a goal in the
+   conversation, or use **Give the queen a goal**, preview the plan and write the cards.
+5. **Work the board.** Cards appear in their lanes; open one to see details and the actions
+   available for its state. If `dsh-hive-runner` is installed, its strip at the top shows
+   each repository's supervisor state and lets you pause or resume it.
+6. `/queen off` returns the Session to normal coding; the Hive view keeps working.
+
+## Configuration
+
+The plugin ships defaults (read-only). Override them in your profile's
+`cordis.patch.yml` by plugin id:
 
 ```yaml
 - id: hive-panel
@@ -55,72 +120,128 @@ pnpm install
   config:
     writable: true
     bins:
-      hive: /Users/you/Codes/hive-consensus/bin/hive.js
-      tasks: /Users/you/Codes/hive-tasks/bin/hive-tasks.js
-      run: /Users/you/Codes/hive-runner/bin/hive-run.js
-      moc: /Users/you/Codes/merge-on-commit/bin/moc.js
+      hive: /path/to/hive/bin/hive.js
+      tasks: /path/to/hive-tasks/bin/hive-tasks.js
+      run: /path/to/hive-runner/bin/hive-run.js
+      moc: /path/to/merge-on-commit/bin/moc.js
 ```
 
-改完也要重启。
+Restart DSH after changing the config.
 
-- `writable`：默认 `false`（只读）。只读时看板还能看，但初始化、新建、认领、完成、失败、重试、给女王下目标这些写操作都会被拒或直接不显示；改成 `true` 才开放。第一次使用要从面板初始化仓库，就必须先开它。
-- `bins`：`hive` / `hive-tasks` / `hive-run` / `moc` 四个命令的路径。省略时用 PATH 上的同名命令；DSH 宿主进程的 PATH 往往没有这些命令，找不到就会 `command not found`（快照还返回，但看板是空的、动作直接失败）。建议一律写绝对路径。
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `writable` | `false` | Allow mutating actions (init, add, claim, done, fail, mode, ...). When false the board is still readable and mutations are hidden or rejected |
+| `bins.hive` | `hive` from PATH | `hive` executable: PATH name or absolute path |
+| `bins.tasks` | `hive-tasks` from PATH | `hive-tasks` executable |
+| `bins.run` | `hive-run` from PATH | `hive-run` executable (the run action) |
+| `bins.moc` | `moc` from PATH | `moc` executable (merge-on-commit hooks) |
 
-## 用法
+DSH's host process usually does not inherit your shell PATH, so configure absolute paths
+for the Hive binaries if the board is empty or actions fail with a command-not-found
+error.
 
-1. 在要用的仓库里开一个会话（会话 cwd 是仓库根，或仓库内的目录）。
-2. 打开「Hive」/「蜂群」标签页。没初始化过的仓库会显示「初始化 Hive」按钮；点它执行 `hive init`，写角色文件、hooks 和 refs。
-3. 初始化成功后，当前会话进入女王模式：界面会提示输入已交给女王。女王只把目标拆成任务卡，不写代码、不提交；其他会话不受影响。
-4. 给女王下目标：直接在对话里说目标；或者点「给女王下目标」，先「预览计划」，确认后「写入任务」。
-5. 看板：任务按 pending / claimed / done / blocked / failed 分列，点卡片看详情和可用动作；装了 `dsh-hive-runner` 时，顶部还会显示 supervisor 各仓库的状态（暂停的仓库可以直接点「恢复」）。
-6. `/queen off` 退出女王模式（只影响当前会话）；标签页和看板照常。
+## Architecture
 
-## 排错
-
-**拿不到快照 / 标签页显示「连接断开」**：打开浏览器 DevTools 的 Network，看 `GET /api/hive?op=snapshot&sessionId=...`：
-
-- `400`（`hive/invalid-argument` / `hive/session-unknown` / `hive/cwd-unavailable`）：sessionId 缺失或解析不到（会话已关闭且没有持久化记录，或标签页没拿到会话 id）。换一个活着的会话再试。
-- `200` 但 `board` / `tasks` 为空：先看 `initialised`。`false` = 仓库还没初始化；`true` 但空 = 先确认 `bins` 能跑（在终端执行 `hive-tasks list --json`），也可能只是仓库里还没有任务卡。
-- 仓库不是 git：`initialised` 会是 `false`，初始化也会失败；先在仓库里 `git init`。
-
-**标签页不出现或空白**：
-
-- 确认 profile 的 `dependencies` 和 `bundles` 两处都改了、`pnpm install` 成功、DSH Desktop 是完全重启；
-- 在 Network 里看 `/api/hive` 是否 `404`：整条路由不存在 = host 插件没挂载（常见原因是 DSH 版本不匹配，或 DSH 里缺命令执行服务）。DSH 日志里会有 `[hive-panel]` 前缀；
-- 浏览器端 bundle 依赖当前 DSH 的会话视图和语言模块；升级 DSH 后先在仓库跑 `npm run check`，再重启。
-
-**按钮全灰 / 提示只读**：`writable` 还是 `false`。在 profile 配置里改成 `true` 并重启。只读模式连「初始化 Hive」也点不了。
-
-## 安全
-
-- 浏览器只能选动作名、填参数。每个动作对应一条固定的 argv；参数逐项校验（id、agent、ttl、sha、数字范围、字符串长度、NUL），合法值也只作为单个参数加引号，不会拼成 shell 字符串。
-- 命令经 DSH 的命令执行层（`ctx.shell`）执行：当前会话的 sandbox 策略、凭证擦除、超时、输出上限和取消都会生效；插件自己不 spawn 进程。
-- 面板触发的动作**不经过审批**，也不写进会话审计。安全边界就是「当前会话 sandbox + host 侧固定白名单」；`writable: true` 相当于把仓库范围内的命令能力交给这个看板。不需要时保持 `false`；要把 DSH Web 暴露到公网，先在 DSH 层面做认证或反向代理。
-
-## 接口
-
-```text
-GET  /api/hive?op=snapshot&sessionId=<id>          -> { at, repo, initialised, mode, board, tasks, stats, events, writable }
-GET  /api/hive?op=actions&sessionId=<id>           -> { writable, actions, repo }
-POST /api/hive?op=action&name=<name>&sessionId=<id> (JSON body) -> { ok, code, stdout, stderr }
-未知 op -> 400 JSON；sessionId 无法解析（活/冷会话）-> 400。
+```
+DSH Web (browser)
+  conversation view
+   └── Hive / 蜂群 tab ──── board · cards · events · runner strip
+             │
+             │ same-origin request, authenticated by the DSH Session
+             ▼
+DSH host process
+  dsh-hive-panel (host half)
+   ├── Session -> working directory       (the browser never sends a path)
+   ├── fixed action catalog + validation  (no shell interpolation)
+   └── DSH shell seam ── sandbox · credential scrubbing · timeout · output cap · cancel
+             │
+             ▼
+  hive · hive-tasks · hive-run · moc
+             │
+             ▼
+  git: refs/hive/v1/**  +  .hive/        (the only state)
 ```
 
-动作白名单：`init add plan claim done fail retry block renew mode learn recall verdict run commit doctor`，外加只在本机内存里生效的 `queen-off`。
+Nothing is stored by the plugin. Queen mode is an in-memory switch in the host process, so
+a restart ends it (fail-safe) and no Session log is ever modified.
 
-## 结构
+## Relationship to the other Hive projects
 
-- `lib/index.js` — host 半：`/api/hive` 同源路由 + 会话 cwd 解析 + 命令执行层 + 动作白名单。
-- `lib/queen.js` — 女王：按会话的内存开关、`hive:queen` system-prompt section、`/queen off` 命令。
-- `lib/client.js` — 浏览器半（`window.__ModuleLoader__.load`；会话视图的标签页 + 共享渲染器）。
-- `src/panel.js` — 共享看板渲染器（独立页面与 DSH 标签页共用）。
-- `cordis.patch.yml` — 插入 host 插件 entry（`writable` / `bins` 配置）。
-- `docs/DESIGN.md` — 挂载点、通道、执行层、0.2.2-rc.5 实测差异。
+| Project | What it does | How this panel relates |
+| --- | --- | --- |
+| [hive](https://github.com/d86e/hive) | One CLI entry point: init, roles, tasks, run, board, commit, doctor | The panel runs `hive init` and board reads through it |
+| [hive-tasks](https://github.com/d86e/hive-tasks) | Task cards with dependencies, priority and acceptance | Cards are what the board displays and the actions mutate |
+| [hive-consensus](https://github.com/d86e/hive-consensus) | Path leases, presence board, freeze mode, shared lessons | Claim/renew and the board shown in the tab come from it |
+| [hive-runner](https://github.com/d86e/hive-runner) | One execution round per invocation (`hive-run --once`) | The run action starts one round when the binary is configured |
+| [merge-on-commit](https://github.com/d86e/merge-on-commit) | Three-way merge at commit time | Optional `moc` binary; not required for the board |
+| [hive-panel](https://github.com/d86e/hive-panel) | Standalone read-only board outside DSH | Not needed. This plugin is the DSH-native surface; the standalone board can still be used separately |
+| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | Resident supervisor + subagent workers in DSH | Optional: adds the Runner strip and pause/resume |
 
-## 验证
+## FAQ
+
+**The Hive view does not appear.** The client bundle is loaded at startup. Check that both
+`dependencies` and `dsh.profile.bundles` contain `dsh-hive-panel`, that
+`pnpm install` succeeded in the profile, and that DSH was fully restarted. The DSH log
+lines prefixed with `[hive-panel]` say whether the host half mounted.
+
+**The board is empty.** Check `initialised` in the view. A repository that is not under
+git, or has not been initialised, shows an initialise button. If the repository is
+initialised but empty, the Hive binaries are probably not reachable from the host process:
+run `hive-tasks list --json` in a terminal, then set `bins` to absolute paths.
+
+**Every button is disabled or the view says read-only.** `writable` is still `false`.
+Set it to `true` in the profile config and restart DSH. Read-only mode also disables the
+initialise button.
+
+**"Connection lost" or no snapshot.** The panel resolves the repository from the Session.
+Keep a live Session open, or reopen the cold Session so its recorded working directory can
+be read. If it still fails, check the DSH log and that the plugin version matches the
+installed DSH (0.2.2-rc.5).
+
+**Do I need the standalone `hive-panel`?** No. That project is a separate board served
+outside DSH. This plugin reads the same refs and files and adds the actions DSH allows.
+
+**Does it write anything into my repository?** Only the commands you trigger — for
+example initialisation writes the Hive role files, hooks and refs, exactly as the Hive CLI
+does. Queen mode stores nothing.
+
+**Can several Sessions use it at once?** Yes. Each Session is scoped to its own working
+directory, and queen mode applies only to the Session that initialised the repository.
+
+## Security
+
+- The browser can only pick an action name and validated argument values. The host builds
+  a fixed command for each action; arguments are validated per field and quoted as single
+  tokens, never interpolated as shell syntax.
+- Commands execute through DSH's shell seam, so the Session's sandbox policy, credential
+  scrubbing, timeout, output cap and cancellation all apply. The plugin never spawns a
+  process itself.
+- Panel-triggered actions do not go through DSH approval and are not written to the
+  Session audit log. The security boundary is the Session sandbox plus the host-side
+  action allowlist; `writable: true` hands the panel repo-scoped command ability. Keep it
+  `false` when you only need to watch.
+- The queen role text comes from `<repo>/.hive/roles/queen.md` and is treated as
+  low-trust input: it is labelled as untrusted, has a built-in fallback and is capped at
+  4096 characters.
+- If you expose DSH Web beyond your machine, add authentication or a reverse proxy at the
+  DSH layer first.
+
+## Development
 
 ```bash
-npm run check   # node --check lib/{index,queen,client}.js + scripts/verify.mjs
+npm run check      # node --check on the entry points + the offline verification shim
+npm pack --dry-run # inspect the published contents
 ```
 
-离线验证用 Cordis 形状 shim 覆盖：Fetch 路由注册、会话 cwd、sandbox 策略、命令白名单与转义、只读语义、响应契约、冷会话 cwd、女王激活/隔离/退出。不会启动或重启任何 DSH 进程。
+`scripts/verify.mjs` runs 20 checks against a Cordis-shaped shim: route registration,
+Session cwd resolution, sandbox policy, the action allowlist and quoting, read-only
+semantics, response contracts, cold Sessions and the queen lifecycle. It never starts or
+restarts a DSH process.
+
+The browser bundle `lib/client.js` is generated: after editing `src/`, run
+`node scripts/build-client.mjs`. The wire protocol is specified in [SPEC.md](SPEC.md);
+implementation notes and DSH evidence are in [docs/DESIGN.md](docs/DESIGN.md).
+
+## License
+
+MIT © Tommy. See [LICENSE](LICENSE).

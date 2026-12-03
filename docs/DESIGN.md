@@ -6,7 +6,7 @@
 读取 asar 用的命令是 `node /tmp/asarx.cjs '<asar 内路径>'`；本文件末尾列出与 `docs/RESEARCH.md`、
 `docs/QUEEN-ACTIVATION.md` 的实测差异。
 
-目标目录：`/Users/admin/Codes/dsh-hive-panel`。
+目标目录：`/path/to/dsh-hive-panel`。
 
 ## 1. 交付物
 
@@ -287,7 +287,7 @@ token（PATH 名或绝对路径）。
 
 ```diff
    "dependencies": {
-+    "dsh-hive-panel": "link:/Users/admin/Codes/dsh-hive-panel",
++    "dsh-hive-panel": "link:/path/to/dsh-hive-panel",
    },
    "dsh": { "profile": { "bundles": [
 +    "dsh-hive-panel"
@@ -301,7 +301,7 @@ token（PATH 名或绝对路径）。
 ## 9. 验证（已跑通）
 
 ```bash
-cd /Users/admin/Codes/dsh-hive-panel
+cd /path/to/dsh-hive-panel
 npm run check
 # ok - node --check lib/index.js
 # ok - node --check lib/queen.js

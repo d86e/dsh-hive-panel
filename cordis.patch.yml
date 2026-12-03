@@ -15,7 +15,7 @@
         # Trusted host-side executables. Omit to use PATH names; absolute paths
         # are useful when hive/hive-tasks are not installed on the DSH PATH.
         # bins:
-        #   hive: "/Users/admin/Codes/hive-consensus/bin/hive.js"
-        #   tasks: "/Users/admin/Codes/hive-tasks/bin/hive-tasks.js"
-        #   run: "/Users/admin/Codes/hive-runner/bin/hive-run.js"
+        #   hive: "/path/to/hive-consensus/bin/hive.js"
+        #   tasks: "/path/to/hive-tasks/bin/hive-tasks.js"
+        #   run: "/path/to/hive-runner/bin/hive-run.js"
         #   moc: "moc"
