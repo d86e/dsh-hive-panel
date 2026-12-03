@@ -142,16 +142,24 @@ commit doctor roles-add remove` plus the host-memory actions `queen-on` and `que
 `POST ?op=action&name=roles-add&sessionId=<id>` with JSON body:
 
 ```json
-{ "name": "reviewer", "adapter": "claude", "model": "claude-x" }
+{ "name": "reviewer", "adapter": "claude", "model": "claude-x", "description": "Reviews pull requests" }
 ```
 
-Maps to `hive roles add <name> [--adapter <adapter>] [--model <model>]` in the Session
-cwd through the shell seam (argv tokens, single-quoted; no shell interpolation).
+Maps to `hive roles add <name> [--adapter <adapter>] [--model <model>]
+[--description <text>]` in the Session cwd through the shell seam (argv tokens,
+single-quoted; no shell interpolation).
 
 - `name` (required) — `^[a-z][a-z0-9-]{1,31}$` (2–32 chars).
 - `adapter` (optional) — one of `dsh`, `claude`, `codex`; omitted keeps the CLI
   default (`dsh`).
 - `model` (optional) — `^[A-Za-z0-9._:-]{1,64}$`.
+- `description` (optional) — free-form responsibility text, at most **2000**
+  characters; `""`, `null` and an omitted field all mean "not provided" and emit no
+  `--description` token. Longer values or non-strings are rejected with `400`
+  `hive/invalid-argument`. When present it is passed as one argv token, so spaces,
+  quotes and hyphens are preserved literally (the hive CLI trims it and writes it under
+  `## Contract` in `.hive/roles/<name>.md`; an empty `--description` would itself be a
+  CLI error, which is why the host omits the flag instead).
 - `--force` is never sent: an existing role makes the CLI exit `2` with
   `role "<name>" already exists; use --force to update it` on stderr, which the action
   envelope returns unchanged (`ok:false`, `code:2`, that stderr).

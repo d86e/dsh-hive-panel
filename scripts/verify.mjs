@@ -482,6 +482,18 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(optional.status, 200)
   assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'designer'")
 
+  // Optional description is one more argv token; empty string means omitted.
+  const described = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'scribe', description: 'Writes the docs' } })
+  assert.equal(described.status, 200)
+  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'scribe' '--description' 'Writes the docs'")
+  const emptyDescription = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'quiet', description: '' } })
+  assert.equal(emptyDescription.status, 200)
+  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'quiet'", 'an empty description must be ignored')
+  const maxDescription = 'd'.repeat(2000)
+  const longOk = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'verbose', description: maxDescription } })
+  assert.equal(longOk.status, 200)
+  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'verbose' '--description' " + "'" + maxDescription + "'")
+
   const before = shim.executions.length
   for (const body of [
     { name: 'Reviewer' },
@@ -490,6 +502,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     { name: 'coder', adapter: 'gemini' },
     { name: 'coder', adapter: 'claude', model: 'bad model' },
     { name: 'coder', model: 'x'.repeat(65) },
+    { name: 'coder', description: 'x'.repeat(2001) },
+    { name: 'coder', description: 42 },
   ]) {
     const rejected = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body })
     assert.equal(rejected.status, 400, 'roles-add must reject ' + JSON.stringify(body))
@@ -498,7 +512,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     assert.match(rejected.body.stderr, /^hive\/invalid-argument: /)
   }
   assert.equal(shim.executions.length, before, 'a rejected roles-add must not spawn anything')
-  ok('roles-add validates name/adapter/model, quotes argv and runs in the Session repo')
+  ok('roles-add validates name/adapter/model/description, quotes argv and runs in the Session repo')
 }
 
 // ── 10c. roles-add already exists + invalid limits file ───────────────────

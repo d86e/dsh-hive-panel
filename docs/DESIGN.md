@@ -236,10 +236,12 @@ command = [bin, ...argv].map(quote).join(' ')
 不会变成 shell 语法。`bins`（hive/hive-tasks/hive-run/moc）只能来自受信 host 配置，必须是单个可执行
 token（PATH 名或绝对路径）。
 
-`roles-add` 是唯一新增的角色写动作：body `{ name, adapter?, model? }` 映射为
-`hive roles add <name> [--adapter dsh|claude|codex] [--model M]`；`name` 必须匹配
+`roles-add` 是唯一新增的角色写动作：body `{ name, adapter?, model?, description? }` 映射为
+`hive roles add <name> [--adapter dsh|claude|codex] [--model M] [--description TEXT]`；`name` 必须匹配
 `^[a-z][a-z0-9-]{1,31}$`，`adapter` 只允许 `dsh|claude|codex`，`model` 只允许
-`[A-Za-z0-9._:-]{1,64}`。绝不发送 `--force`：已存在的角色由 CLI 以退出码 2 + stderr 返回，
+`[A-Za-z0-9._:-]{1,64}`，`description` 是可选自由文本（≤2000 字符；`""`/`null`/省略都等价于
+不传，因此不会生成空的 `--description` token；CLI 会把它写进 `.hive/roles/<name>.md` 的
+`## Contract` 段）。绝不发送 `--force`：已存在的角色由 CLI 以退出码 2 + stderr 返回，
 动作信封原样带回（`ok:false, code:2, stderr:"hive roles: role \"name\" already exists; …"`）。
 
 ### 5.4 权限与审计（明确取舍）
