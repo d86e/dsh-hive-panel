@@ -22,6 +22,9 @@
  *  11. An initialised repo auto-enters queen mode from op=snapshot (source
  *      "auto"), explicit off suppresses re-activation, queen-off is idempotent,
  *      and config autoQueen=false leaves activation to name=queen-on.
+ *  12. The default Hive bins stay PATH names; a missing one is retried once
+ *      through npx with the declared package, an explicit absolute bin is never
+ *      replaced, and a total miss carries an install hint.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -810,6 +813,64 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     assert.equal(source.includes('appendPluginRecord'), false, 'plugins outside the DSH repo cannot append plugin records')
   }
   ok('queen state is in-memory only (no custom session event is appended)')
+}
+
+// ── 14. PATH -> npx fallback for the default Hive binaries ─────────────────
+{
+  assert.deepEqual(host.DEFAULT_BINS, { hive: 'hive', tasks: 'hive-tasks', run: 'hive-run', moc: 'moc' })
+  assert.deepEqual(
+    host.npxInvocation('tasks', ['list', '--json']),
+    ['-y', '-p', 'hive-tasks', 'hive-tasks', 'list', '--json'],
+  )
+  assert.match(host.npxInvocation('hive', ['board', '--json']).join(' '), /-p @d86e\/hive -p hive-consensus/)
+  assert.equal(host.fallbackCommandForBin('tasks', ['list'], { tasks: '/abs/hive-tasks.js' }), null, 'an explicit absolute bin must never be replaced')
+  assert.equal(
+    host.fallbackCommandForBin('tasks', ['list', '--json']),
+    "'npx' '-y' '-p' 'hive-tasks' 'hive-tasks' 'list' '--json'",
+  )
+  ok('DEFAULT_BINS stay PATH names; only a bare name gets the npx fallback')
+
+  // A shell without hive-tasks/hive on PATH: every first attempt exits 127 and
+  // the host retries the same argv once through npx.
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.startsWith("'npx'")) return defaultShellResult(spec)
+      if (spec.command.includes("'for-each-ref'")) return { exitCode: 0, stdout: 'refs/hive/v1/mode\n' }
+      if (spec.command.includes("'cat-file'")) return { exitCode: 0, stdout: '{"v":1,"mode":"free"}' }
+      return { exitCode: 127, stderr: 'bash: line 1: hive: command not found' }
+    },
+  })
+  host.apply(shim.ctx, {})
+  const route = shim.routes.get('/api/hive')
+  const outcome = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(outcome.status, 200)
+  assert.equal(outcome.body.initialised, true)
+  const commands = shim.executions.map(entry => entry.command)
+  assert.ok(commands.includes("'npx' '-y' '-p' 'hive-tasks' 'hive-tasks' 'list' '--json'"), 'snapshot must retry hive-tasks through npx')
+  assert.ok(commands.includes("'hive' 'board' '--json'"), 'snapshot must try the PATH name first')
+  assert.ok(commands.some(command => command.startsWith("'npx' '-y' '-p' '@d86e/hive'")), 'snapshot must retry hive through npx')
+  ok('a missing PATH bin is retried once through npx -y -p <package>')
+
+  // An explicit absolute bin is the operator's choice: no npx substitution, and
+  // the failure carries the install hint instead.
+  const pinned = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'for-each-ref'")) return { exitCode: 0, stdout: 'refs/hive/v1/mode\n' }
+      if (spec.command.includes("'cat-file'")) return { exitCode: 0, stdout: '{"v":1,"mode":"free"}' }
+      return { exitCode: 127, stderr: 'bash: /abs/hive: No such file or directory' }
+    },
+  })
+  host.apply(pinned.ctx, { bins: { hive: '/abs/hive', tasks: '/abs/hive-tasks' } })
+  const pinnedRoute = pinned.routes.get('/api/hive')
+  const pinnedSnapshot = await call(pinnedRoute, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(pinnedSnapshot.status, 200)
+  assert.equal(pinned.executions.some(entry => entry.command.startsWith("'npx'")), false, 'an absolute bin must not be replaced by npx')
+  assert.match(pinnedSnapshot.body.roles.error, /not found on the PATH of the DSH shell/)
+  ok('an explicit absolute bin is never replaced; its failure carries the install hint')
 }
 
 rmSync(fixture, { recursive: true, force: true })

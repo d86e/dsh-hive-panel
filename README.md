@@ -51,41 +51,61 @@ the Hive CLI writes them.
 - Node 22.19 or newer (the DSH runtime).
 - The Hive CLI packages: [`@d86e/hive`](https://github.com/d86e/hive) and
   [hive-tasks](https://github.com/d86e/hive-tasks). `hive-runner` and `merge-on-commit`
-  are optional; their actions are disabled when the binaries are not configured.
+  are optional. The panel runs them by their PATH names and retries through `npx` when
+  one is not on the shell PATH (see [Configuration](#configuration)).
 - [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is optional; it adds the
   resident supervisor and its status strip.
 
 ## Install
 
-The **desktop** profile is managed by the DSH Desktop application, so
-`dsh plugin --profile desktop ...` refuses to edit it. Edit it by hand:
+The `desktop` profile belongs to the DSH Desktop application, but the `dsh` CLI can
+install into it while the app is not running. Use the CLI of the same version as the
+Desktop runtime (the plugin declares compatibility with DSH 0.2.2-rc.5):
 
-1. In `~/.dsh/profiles/desktop/package.json`, add the linked checkout to
-   `dependencies` and the package name to `dsh.profile.bundles`:
+1. **Quit DSH Desktop completely.** The profile is locked while the app runs.
+   If the Desktop app has never been opened, start it once so it creates
+   `~/.dsh/profiles/desktop/package.json`, then quit it.
 
-   ```diff
-     "dependencies": {
-   +    "dsh-hive-panel": "link:/path/to/dsh-hive-panel",
-     },
-     "dsh": {
-       "profile": {
-         "bundles": [
-   +       "dsh-hive-panel"
-         ]
-       }
-     }
-   ```
-
-   Keep the JSON valid: leave the trailing comma only when another entry follows.
-
-2. Install the profile dependencies:
+2. **Install the plugin into the profile.** `dsh` and `pnpm` must be on your PATH;
+   the command updates both `dependencies` and `dsh.profile.bundles` for you:
 
    ```bash
-   cd ~/.dsh/profiles/desktop && pnpm install
+   dsh plugin --profile desktop add dsh-hive-panel
    ```
 
-3. Quit DSH Desktop completely and start it again. Refreshing the page is not enough:
-   host plugins and browser bundles are loaded at startup.
+   For a CLI-managed profile use the same command with that profile name, for example
+   `dsh plugin --profile web add dsh-hive-panel`; restart with `dsh web` instead of
+   the Desktop app.
+
+3. **Start DSH Desktop again.** Refreshing the page is not enough: host plugins and
+   browser bundles are loaded at startup.
+
+<details>
+<summary>Manual profile edit (same result, only needed when the CLI is unavailable)</summary>
+
+Edit `~/.dsh/profiles/desktop/package.json` while DSH Desktop is not running: add the
+published package to `dependencies`, add the package name to `dsh.profile.bundles`,
+then run `pnpm install` in the profile directory. Keep the JSON valid: leave the
+trailing comma only when another entry follows.
+
+```diff
+  "dependencies": {
++    "dsh-hive-panel": "^0.1.8",
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
++       "dsh-hive-panel"
+      ]
+    }
+  }
+```
+
+```bash
+cd ~/.dsh/profiles/desktop && pnpm install
+```
+
+</details>
 
 After the restart the conversation view has an extra **Hive** entry (labelled 蜂群 in a
 Chinese UI).
@@ -113,18 +133,20 @@ restarts with `dsh web` instead of the desktop app.
 ## Configuration
 
 The plugin ships defaults (read-only). Override them in your profile's
-`cordis.patch.yml` by plugin id:
+`cordis.patch.yml` by plugin id; every key is optional and the defaults work on a
+clean machine:
 
 ```yaml
 - id: hive-panel
   name: dsh-hive-panel
   config:
     writable: true
-    bins:
-      hive: /path/to/hive/bin/hive.js
-      tasks: /path/to/hive-tasks/bin/hive-tasks.js
-      run: /path/to/hive-runner/bin/hive-run.js
-      moc: /path/to/merge-on-commit/bin/moc.js
+    # Optional: pin an executable (PATH name or absolute path).
+    # The defaults are the PATH names in the table below; when one is missing the
+    # host retries the same command through npx before reporting an error.
+    # bins:
+    #   hive: /path/to/hive/bin/hive.js
+    #   tasks: /path/to/hive-tasks/bin/hive-tasks.js
 ```
 
 Restart DSH after changing the config.
@@ -133,14 +155,19 @@ Restart DSH after changing the config.
 | --- | --- | --- |
 | `autoQueen` | `true` | Make the current Session the queen automatically when the view opens on an initialised repository. Set to `false` to enter queen mode only with `/queen on` or the panel action |
 | `writable` | `false` | Allow mutating actions (init, add, claim, done, fail, mode, ...). When false the board is still readable and mutations are hidden or rejected |
-| `bins.hive` | `hive` from PATH | `hive` executable: PATH name or absolute path |
-| `bins.tasks` | `hive-tasks` from PATH | `hive-tasks` executable |
-| `bins.run` | `hive-run` from PATH | `hive-run` executable (the run action) |
-| `bins.moc` | `moc` from PATH | `moc` executable (merge-on-commit hooks) |
+| `bins.hive` | `hive` from PATH | `hive` executable: PATH name or absolute path. When missing, retried through `npx -y -p @d86e/hive -p hive-consensus -p hive-tasks -p hive-runner -p merge-on-commit hive` |
+| `bins.tasks` | `hive-tasks` from PATH | `hive-tasks` executable; npx fallback `-p hive-tasks` |
+| `bins.run` | `hive-run` from PATH | `hive-run` executable (the run action); npx fallback `-p hive-runner` |
+| `bins.moc` | `moc` from PATH | `moc` executable (merge-on-commit hooks); npx fallback `-p merge-on-commit` |
 
-DSH's host process usually does not inherit your shell PATH, so configure absolute paths
-for the Hive binaries if the board is empty or actions fail with a command-not-found
-error.
+**PATH first, `npx` second.** The defaults are the PATH names above, so a machine with
+`npm i -g` installs works without any config. DSH's host process often does not inherit
+your shell PATH; in that case the host retries the same command once through `npx -y -p
+<package> ...` and only then reports the failure. First use needs network access so npx
+can populate its cache; for an offline machine, install the CLIs globally or set the
+`bins` entries to absolute paths. A configured absolute path is used as-is and is never
+replaced by npx. When the PATH lookup and the npx fallback both fail, the response
+carries an actionable hint (`npm i -g <packages>` plus the `bins.<key>` to set).
 
 ## Architecture
 
@@ -189,7 +216,8 @@ lines prefixed with `[hive-panel]` say whether the host half mounted.
 **The board is empty.** Check `initialised` in the view. A repository that is not under
 git, or has not been initialised, shows an initialise button. If the repository is
 initialised but empty, the Hive binaries are probably not reachable from the host process:
-run `hive-tasks list --json` in a terminal, then set `bins` to absolute paths.
+the panel already retries each one through `npx`. Follow the install hint in the error
+(or run `hive-tasks list --json` in a terminal and pin `bins` to that executable).
 
 **Every button is disabled or the view says read-only.** `writable` is still `false`.
 Set it to `true` in the profile config and restart DSH. Read-only mode also disables the
@@ -235,7 +263,7 @@ npm run check      # node --check on the entry points + the offline verification
 npm pack --dry-run # inspect the published contents
 ```
 
-`scripts/verify.mjs` runs 22 checks against a Cordis-shaped shim: route registration,
+`scripts/verify.mjs` runs 29 checks against a Cordis-shaped shim: route registration,
 Session cwd resolution, sandbox policy, the action allowlist and quoting, read-only
 semantics, response contracts, cold Sessions and the queen lifecycle. It never starts or
 restarts a DSH process.

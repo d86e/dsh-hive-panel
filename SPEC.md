@@ -227,7 +227,10 @@ command = [bin, ...argv].map(quote).join(' ')
 
 Invalid input is rejected with `400` before execution. `bins` (hive, hive-tasks,
 hive-run, moc) come only from trusted host configuration and must each be a single
-executable token: a PATH name or an absolute path.
+executable token: a PATH name or an absolute path. The default for every key is its
+PATH name; a bare default that the shell cannot resolve is retried once as
+`npx -y -p <published package> ... <bin>`, and a configured absolute path is never
+replaced. When both attempts fail, the error carries an install hint.
 
 ## 7. Execution
 

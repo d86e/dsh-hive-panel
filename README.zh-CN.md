@@ -41,41 +41,55 @@
 - Node 22.19 或更新（DSH 运行时）。
 - Hive 命令行包：[`@d86e/hive`](https://github.com/d86e/hive) 与
   [hive-tasks](https://github.com/d86e/hive-tasks)。`hive-runner` 和
-  `merge-on-commit` 是可选的，没配置对应二进制时相关动作不可用。
+  `merge-on-commit` 是可选的。面板默认用 PATH 名调用，找不到时自动退到 `npx`（见[配置](#配置)）。
 - [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 可选：装了才有常驻 supervisor 和状态条。
 
 ## 安装
 
-**desktop** profile 由 DSH Desktop 应用独占管理，`dsh plugin --profile desktop ...` 会拒绝修改，需要手工编辑：
+`desktop` profile 归 DSH Desktop 应用管理，但应用没在运行时可以用 `dsh` CLI 装进去。请使用与桌面运行时同版本的 CLI（插件声明兼容 DSH 0.2.2-rc.5）：
 
-1. 在 `~/.dsh/profiles/desktop/package.json` 的 `dependencies` 里加这个仓库的 link，并在 `dsh.profile.bundles` 里加包名：
+1. **完全退出 DSH Desktop。** 应用运行时 profile 是被锁住的。
+   如果桌面应用从没打开过，先启动一次让它生成 `~/.dsh/profiles/desktop/package.json`，再退出。
 
-   ```diff
-     "dependencies": {
-   +    "dsh-hive-panel": "link:/path/to/dsh-hive-panel",
-     },
-     "dsh": {
-       "profile": {
-         "bundles": [
-   +       "dsh-hive-panel"
-         ]
-       }
-     }
-   ```
-
-   JSON 逗号按实际位置调整：新行后面还有依赖就保留行尾逗号，是最后一项就去掉。
-
-2. 在 profile 目录安装依赖：
+2. **把插件装进 profile。** `dsh` 和 `pnpm` 需要在 PATH 上；
+   下面这条命令会同时更新 `dependencies` 和 `dsh.profile.bundles`：
 
    ```bash
-   cd ~/.dsh/profiles/desktop && pnpm install
+   dsh plugin --profile desktop add dsh-hive-panel
    ```
 
-3. 完全退出并重新打开 DSH Desktop。刷新页面不够：host 插件和浏览器 bundle 都在启动时装载。
+   CLI 管理的 profile 用同样的命令换 profile 名，例如
+   `dsh plugin --profile web add dsh-hive-panel`；重启方式换成 `dsh web`。
+
+3. **重新启动 DSH Desktop。** 刷新页面不够：host 插件和浏览器 bundle 都在启动时装载。
 
 重启后会话视图里会多出 **Hive** 一项（中文界面显示「蜂群」）。
 
-CLI 管理的 profile（例如 `web`）同样改这两处；只是重启方式换成 `dsh web`，而不是桌面应用。
+<details>
+<summary>手工改 profile（效果相同，仅在 CLI 不可用时使用）</summary>
+
+在 DSH Desktop 退出时编辑 `~/.dsh/profiles/desktop/package.json`：把已发布包加进
+`dependencies`，把包名加进 `dsh.profile.bundles`，然后在 profile 目录执行
+`pnpm install`。JSON 逗号按实际位置调整：新行后面还有依赖就保留行尾逗号，是最后一项就去掉。
+
+```diff
+  "dependencies": {
++    "dsh-hive-panel": "^0.1.8",
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
++       "dsh-hive-panel"
+      ]
+    }
+  }
+```
+
+```bash
+cd ~/.dsh/profiles/desktop && pnpm install
+```
+
+</details>
 
 ## 五分钟上手
 
@@ -88,18 +102,19 @@ CLI 管理的 profile（例如 `web`）同样改这两处；只是重启方式�
 
 ## 配置
 
-插件自带默认值（只读）。要改就在 profile 的 `cordis.patch.yml` 里按插件 id 覆盖：
+插件自带默认值（只读）。要改就在 profile 的 `cordis.patch.yml` 里按插件 id 覆盖；
+每个键都可选，默认值在干净机器上就能用：
 
 ```yaml
 - id: hive-panel
   name: dsh-hive-panel
   config:
     writable: true
-    bins:
-      hive: /path/to/hive/bin/hive.js
-      tasks: /path/to/hive-tasks/bin/hive-tasks.js
-      run: /path/to/hive-runner/bin/hive-run.js
-      moc: /path/to/merge-on-commit/bin/moc.js
+    # 可选：固定某个可执行文件（PATH 名或绝对路径）。
+    # 默认值就是下面表格里的 PATH 名；找不到时宿主会用 npx 重试同一条命令。
+    # bins:
+    #   hive: /path/to/hive/bin/hive.js
+    #   tasks: /path/to/hive-tasks/bin/hive-tasks.js
 ```
 
 改完重启 DSH 生效。
@@ -108,12 +123,16 @@ CLI 管理的 profile（例如 `web`）同样改这两处；只是重启方式�
 | --- | --- | --- |
 | `autoQueen` | `true` | 对已初始化的仓库打开视图时自动让当前会话成为女王。设为 `false` 时只能用 `/queen on` 或面板动作手动进入 |
 | `writable` | `false` | 是否允许写动作（init、add、claim、done、fail、mode……）。关闭时看板仍可读，写动作被隐藏或拒绝 |
-| `bins.hive` | PATH 上的 `hive` | `hive` 可执行文件：PATH 名或绝对路径 |
-| `bins.tasks` | PATH 上的 `hive-tasks` | `hive-tasks` 可执行文件 |
-| `bins.run` | PATH 上的 `hive-run` | `hive-run` 可执行文件（跑一轮动作） |
-| `bins.moc` | PATH 上的 `moc` | `moc` 可执行文件（merge-on-commit） |
+| `bins.hive` | PATH 上的 `hive` | `hive` 可执行文件：PATH 名或绝对路径。找不到时用 `npx -y -p @d86e/hive -p hive-consensus -p hive-tasks -p hive-runner -p merge-on-commit hive` 重试 |
+| `bins.tasks` | PATH 上的 `hive-tasks` | `hive-tasks` 可执行文件；npx 回退 `-p hive-tasks` |
+| `bins.run` | PATH 上的 `hive-run` | `hive-run` 可执行文件（跑一轮动作）；npx 回退 `-p hive-runner` |
+| `bins.moc` | PATH 上的 `moc` | `moc` 可执行文件（merge-on-commit）；npx 回退 `-p merge-on-commit` |
 
-DSH 宿主进程通常拿不到你 shell 的 PATH：如果看板是空的、动作报 command not found，就把 Hive 二进制配成绝对路径。
+**先 PATH，再 npx。** 默认值就是上面的 PATH 名，所以用 `npm i -g` 装过的机器不需要任何配置。
+DSH 宿主进程通常拿不到你 shell 的 PATH，这时宿主会把同一条命令用 `npx -y -p <包> ...` 重试一次，
+仍然失败才报错。首次使用需要联网让 npx 填充缓存；离线机器请全局安装或用绝对路径固定 `bins`。
+显式配置的绝对路径按原样使用，不会被 npx 替换。PATH 和 npx 都失败时，响应里会带可执行的提示
+（`npm i -g <包列表>` 和该设置的 `bins.<键>`）。
 
 ## 架构
 
@@ -155,7 +174,7 @@ DSH 宿主进程
 
 **Hive 视图没出现。** 浏览器 bundle 在启动时装载。确认 profile 的 `dependencies` 和 `dsh.profile.bundles` 两处都有 `dsh-hive-panel`、`pnpm install` 成功、DSH 是完全重启的。DSH 日志里 `[hive-panel]` 前缀的行会说明 host 半有没有挂上。
 
-**看板是空的。** 先看视图里的 `initialised`。仓库不在 git 下、或还没初始化时会显示初始化按钮；已初始化但空，通常是宿主进程找不到 Hive 二进制——先在终端跑 `hive-tasks list --json`，再把 `bins` 配成绝对路径。
+**看板是空的。** 先看视图里的 `initialised`。仓库不在 git 下、或还没初始化时会显示初始化按钮；已初始化但空，通常是宿主进程找不到 Hive 二进制——面板已经会自动用 `npx` 重试。按报错里的安装提示处理（或者在终端跑 `hive-tasks list --json`，把 `bins` 固定到那个可执行文件）。
 
 **按钮全灰 / 提示只读。** `writable` 还是 `false`。在 profile 配置里改成 `true` 并重启 DSH。只读模式下「初始化 Hive」也不可用。
 
@@ -182,7 +201,7 @@ npm run check      # 入口语法检查 + 离线验证
 npm pack --dry-run # 检查发布内容
 ```
 
-`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 22 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
+`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 29 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
 
 浏览器 bundle `lib/client.js` 是生成物：改完 `src/` 后跑 `node scripts/build-client.mjs`。线上协议见 [SPEC.md](SPEC.md)，实现说明和 DSH 实测证据见 [docs/DESIGN.md](docs/DESIGN.md)。
 

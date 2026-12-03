@@ -15,10 +15,12 @@
         # An initialised Session auto-enters queen mode from the snapshot loop.
         # Set false to require /queen on or the queen-on action.
         autoQueen: true
-        # Trusted host-side executables. Omit to use PATH names; absolute paths
-        # are useful when hive/hive-tasks are not installed on the DSH PATH.
+        # Trusted host-side executables. Omit to use the PATH names below; a
+        # missing PATH name is retried once through npx (-y -p <package> ...).
+        # An explicit absolute path is used as-is and never replaced.
+        # Defaults: hive, hive-tasks, hive-run, moc.
         # bins:
-        #   hive: "/path/to/hive-consensus/bin/hive.js"
+        #   hive: "/path/to/hive/bin/hive.js"
         #   tasks: "/path/to/hive-tasks/bin/hive-tasks.js"
         #   run: "/path/to/hive-runner/bin/hive-run.js"
-        #   moc: "moc"
+        #   moc: "/path/to/merge-on-commit/bin/moc.js"

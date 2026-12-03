@@ -366,5 +366,6 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 - 自动女王只以 `refs/hive/v1` 为准：任何已初始化的仓库在该 Session 第一次快照时即进入女王模式；
   用户可用 `/queen off`（本进程内抑制）或配置 `autoQueen: false`（全局关闭自动）退出该行为。
 - 面板触发的命令**不进会话审计**，也没有 approval；需要硬边界时应把操作建模成 turn 内 tool 调用。
-- `hive`/`hive-tasks` 不在 DSH PATH 时必须在 profile config 提供 `bins`，否则动作/快照返回非 0 退出码
-  或空数据（与旧 hive-panel 的 fallback 语义一致）。
+- `hive`/`hive-tasks` 不在 DSH PATH 时，宿主先按 PATH 名执行，失败后自动用
+  `npx -y -p <包> ...` 重试一次；两者都失败才返回带安装提示的非 0 退出码或空数据。显式配置的
+  绝对路径不会被替换。
