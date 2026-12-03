@@ -1,3 +1,11 @@
+## [0.1.4] - 2026-12-04
+
+### Changed
+
+- The queen notice can be dismissed permanently per repository (kept in the browser's
+  localStorage); the notice no longer carries a `/queen off` button, and the exit
+  instructions moved into the view's `...` menu. Browser bundle rebuilt.
+
 # Changelog
 
 All notable changes to this project are documented in this file. The format is
@@ -11,12 +19,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Chinese terminology synced with the final standalone-panel wording: agents are 智能体,
   workers are Agent in English; queen stays 女王. Browser bundle rebuilt.
 
+### Published
+
+- npm: `dsh-hive-panel@0.1.3` on 2026-12-04.
+
 ## [0.1.2] - 2026-12-04
 
 ### Fixed
 
 - Chinese terminology: the queen is labelled 女王 again and worker labels stay 工蜂;
   the browser bundle was rebuilt so the tab matches the standalone panel wording.
+
+### Published
+
+- npm: `dsh-hive-panel@0.1.2` on 2026-12-04.
 
 ## [0.1.1] - 2026-12-04
 
