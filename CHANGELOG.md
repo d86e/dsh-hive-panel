@@ -23,3 +23,7 @@ First public snapshot.
 - Offline verification (`npm run check`) with a Cordis-shaped shim: route
   registration, Session cwd, sandbox policy, allowlist and quoting, read-only
   semantics, response contracts, cold Sessions and the queen lifecycle.
+
+### Published
+
+- npm: `dsh-hive-panel@0.1.0` on 2026-12-04.
