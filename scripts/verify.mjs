@@ -308,7 +308,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(outcome.body.writable, false)
   assert.equal(outcome.body.mode.mode, 'free')
   assert.deepEqual(outcome.body.board, [{ agent: 'w1', state: 'claimed', task: 'c1' }])
-  assert.deepEqual(outcome.body.tasks, [{ id: 'c1', title: 'card one', state: 'pending', role: 'coder' }])
+  assert.deepEqual(outcome.body.tasks, [{ id: 'c1', title: 'card one', state: 'pending', role: 'coder', lastRun: null }])
   assert.equal(outcome.body.stats.total, 1)
   assert.equal(outcome.body.events.length, 2)
   assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
@@ -360,6 +360,52 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(outcome.body.roles, { list: [], limits: {}, error: null })
   assert.equal(shim.executions.length, 1, 'an uninitialised repo must only run the refs probe')
   ok('an uninitialised repo returns the empty contract after only the refs probe')
+}
+
+// ── 6c. per-card lastRun from .hive/runs/<id>.json ─────────────────────────
+{
+  const runsRepo = join(fixture, 'runs-repo')
+  mkdirSync(join(runsRepo, '.hive', 'runs'), { recursive: true })
+  const doneRecord = {
+    cardId: 'c1',
+    agent: 'dsh',
+    startedAt: '2026-12-04T00:00:00.000Z',
+    endedAt: '2026-12-04T00:05:00.000Z',
+    status: 'done',
+    exitCode: 0,
+    commit: 'abcdef1234567890',
+    output: 'worker output\n',
+  }
+  writeFileSync(join(runsRepo, '.hive', 'runs', 'c1.json'), JSON.stringify(doneRecord))
+  writeFileSync(join(runsRepo, '.hive', 'runs', 'c2.json'), '{ not json')
+  const runShim = createCtx({
+    live: new Map([['s-runs', { id: 's-runs', header: { id: 's-runs', cwd: runsRepo } }]]),
+    shell: spec => {
+      const command = spec.command
+      if (command.includes("'list'") && !command.includes("'roles'")) {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify([
+            { id: 'c1', title: 'ran once', state: 'done', role: 'coder' },
+            { id: 'c2', title: 'corrupt record', state: 'failed', role: 'coder' },
+            { id: 'c3', title: 'never ran', state: 'pending', role: 'coder' },
+            { id: '../escape', title: 'traversal attempt', state: 'pending', role: 'coder' },
+          ]),
+        }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(runShim.ctx, {})
+  const outcome = await call(runShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-runs' } })
+  assert.equal(outcome.status, 200)
+  const [ran, corrupt, never, unsafe] = outcome.body.tasks
+  assert.deepEqual(ran.lastRun, doneRecord, 'a valid record is attached verbatim under lastRun')
+  assert.equal(corrupt.lastRun, null, 'a corrupt record degrades to null instead of failing the snapshot')
+  assert.equal(never.lastRun, null, 'a card without a record gets lastRun null')
+  assert.equal(unsafe.lastRun, null, 'a card id that is not a safe token never reads outside .hive/runs')
+  assert.equal(host.RUNS_DIR, join('.hive', 'runs'))
+  ok('each snapshot card carries lastRun read from .hive/runs/<id>.json; corrupt/missing/unsafe ids degrade to null')
 }
 
 // ── 7. cold session + unknown session ───────────────────────────────────────
