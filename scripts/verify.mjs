@@ -84,6 +84,9 @@ assert.ok(clientSource.includes('hiveSessionId'), 'the tab body never receives t
 assert.ok(clientSource.includes('messages: messages'), 'the inlined renderer does not expose its dictionaries')
 assert.ok(clientSource.includes('ctx.locale.register('), 'the client half never registers locale dictionaries')
 assert.ok(clientSource.includes('ctx.locale.bind('), 'the client half never binds the locale namespace')
+assert.ok(clientSource.includes('uiWorkspace'), 'the client bundle never resolves workspace navigation')
+assert.ok(clientSource.includes('hiveOpenSession'), 'the client bundle never forwards an open-session callback')
+assert.ok(clientSource.includes('drawer.openChat'), 'the inlined renderer lost the Open agent chat copy')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
@@ -117,9 +120,23 @@ const locale = {
   bind(ns) { localeBound.push(ns); return key => ({ 'view.label': 'Hive' })[key] ?? key },
   subscribe() { return () => {} },
 }
+const openedSessions = []
+const clientServices = {
+  sessions: {
+    subagentAddress(sessionId) {
+      return sessionId === 'child-1'
+        ? { parentSessionId: 'parent-1', childSessionId: 'child-1', mode: 'one-shot' }
+        : undefined
+    },
+  },
+  uiWorkspace: {
+    openSession(target) { openedSessions.push(target) },
+  },
+}
 const clientEffects = []
 client.apply({
   effect(run) { const dispose = run(); clientEffects.push(dispose); return dispose },
+  get(name) { return clientServices[name] },
   locale,
   slots: {
     inject(name, run) { assert.equal(name, 'conversation.view'); return run() },
@@ -137,13 +154,41 @@ const injected = slots[0].config.inject('session-42')
 assert.equal(injected.hiveSessionId, 'session-42', 'the slot inject(sessionId) must reach the tab body')
 assert.equal(typeof injected.hiveTranslate, 'function')
 assert.equal(typeof injected.hiveLocaleSubscribe, 'function')
+assert.equal(typeof injected.hiveOpenSession, 'function', 'a host with workspace navigation must receive the open-session callback')
+injected.hiveOpenSession('child-1')
+assert.deepEqual(openedSessions[0], {
+  parentSessionId: 'parent-1',
+  childSessionId: 'child-1',
+  mode: 'one-shot',
+}, 'the callback forwards the catalog address when the client knows the child')
+injected.hiveOpenSession('child-unknown')
+assert.equal(openedSessions[1], 'child-unknown', 'an unknown-to-the-catalog child is opened by its bare Session id')
 const bodySource = String(slots[0].component)
 assert.ok(bodySource.includes('HIVE_PANEL.mount('), 'the tab body does not mount the shared renderer')
 assert.ok(bodySource.includes('hiveSessionId'), 'the tab body does not read the injected Session id')
 assert.ok(bodySource.includes('op=snapshot'), 'the tab body does not point at the native snapshot URL')
 assert.ok(bodySource.includes('op=action&name={name}'), 'the tab body does not point at the native action URL')
+assert.ok(bodySource.includes('hiveOpenSession'), 'the tab body does not read the injected open-session callback')
+assert.ok(bodySource.includes('openSession:'), 'the tab body does not forward openSession to the renderer mount')
 assert.deepEqual(Object.keys(localeRegistrations.map(entry => entry.dictionaries)[0]).sort(), ['en', 'zh'])
 ok('apply() registers a conversation.view tab with Session-scoped inject()')
+
+// A host without workspace navigation gets no callback, so the renderer never
+// renders its chat button (no disabled placeholder).
+const bareSlots = []
+client.apply({
+  effect(run) { return run() },
+  get() { return undefined },
+  locale,
+  slots: {
+    inject(name, run) { assert.equal(name, 'conversation.view'); return run() },
+    register(config, component) { bareSlots.push({ config, component }); return () => {} },
+  },
+})
+const bareInjected = bareSlots[0].config.inject('session-42')
+assert.equal(bareInjected.hiveSessionId, 'session-42')
+assert.equal(Object.hasOwn(bareInjected, 'hiveOpenSession'), false, 'a host without uiWorkspace must not receive openSession')
+ok('a host without ctx.uiWorkspace gets no openSession callback')
 
 // ── 5. host surface: no proxy, one Connection Fetch route ───────────────────
 const hostSource = await readFile(files.host, 'utf8')
@@ -374,9 +419,22 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     status: 'done',
     exitCode: 0,
     commit: 'abcdef1234567890',
+    sessionId: 'child-1',
+    agentName: 'lead/agent-1',
     output: 'worker output\n',
   }
+  // A pre-0.6.4 record has no worker identity; it must keep its exact shape.
+  const legacyRecord = {
+    cardId: 'c4',
+    agent: 'dsh',
+    startedAt: '2026-12-04T00:06:00.000Z',
+    endedAt: '2026-12-04T00:07:00.000Z',
+    status: 'failed',
+    exitCode: 1,
+    output: 'legacy output\n',
+  }
   writeFileSync(join(runsRepo, '.hive', 'runs', 'c1.json'), JSON.stringify(doneRecord))
+  writeFileSync(join(runsRepo, '.hive', 'runs', 'c4.json'), JSON.stringify(legacyRecord))
   writeFileSync(join(runsRepo, '.hive', 'runs', 'c2.json'), '{ not json')
   const runShim = createCtx({
     live: new Map([['s-runs', { id: 's-runs', header: { id: 's-runs', cwd: runsRepo } }]]),
@@ -390,6 +448,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
             { id: 'c2', title: 'corrupt record', state: 'failed', role: 'coder' },
             { id: 'c3', title: 'never ran', state: 'pending', role: 'coder' },
             { id: '../escape', title: 'traversal attempt', state: 'pending', role: 'coder' },
+            { id: 'c4', title: 'legacy record', state: 'failed', role: 'coder' },
           ]),
         }
       }
@@ -399,13 +458,17 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   host.apply(runShim.ctx, {})
   const outcome = await call(runShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-runs' } })
   assert.equal(outcome.status, 200)
-  const [ran, corrupt, never, unsafe] = outcome.body.tasks
+  const [ran, corrupt, never, unsafe, legacy] = outcome.body.tasks
   assert.deepEqual(ran.lastRun, doneRecord, 'a valid record is attached verbatim under lastRun')
+  assert.equal(ran.lastRun.sessionId, 'child-1', 'the worker Session id must reach the panel snapshot')
+  assert.equal(ran.lastRun.agentName, 'lead/agent-1', 'the worker name must reach the panel snapshot')
   assert.equal(corrupt.lastRun, null, 'a corrupt record degrades to null instead of failing the snapshot')
   assert.equal(never.lastRun, null, 'a card without a record gets lastRun null')
   assert.equal(unsafe.lastRun, null, 'a card id that is not a safe token never reads outside .hive/runs')
+  assert.deepEqual(legacy.lastRun, legacyRecord, 'a record without worker identity keeps its exact previous shape')
+  assert.equal(Object.hasOwn(legacy.lastRun, 'sessionId'), false, 'a legacy record must not gain a sessionId key')
   assert.equal(host.RUNS_DIR, join('.hive', 'runs'))
-  ok('each snapshot card carries lastRun read from .hive/runs/<id>.json; corrupt/missing/unsafe ids degrade to null')
+  ok('each snapshot card carries lastRun read from .hive/runs/<id>.json; worker sessionId/agentName pass through, corrupt/missing/unsafe ids degrade to null')
 }
 
 // ── 7. cold session + unknown session ───────────────────────────────────────

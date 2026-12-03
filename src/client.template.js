@@ -13,6 +13,12 @@
  * Transport: same-origin, cookie-authenticated Connection Fetch route
  * `/api/hive` (GET snapshot/actions, POST action). No separate service, no
  * proxy port, no client-side cwd.
+ *
+ * Opening a worker's chat is a client navigation, not an HTTP route: the mount
+ * option `openSession(sessionId)` is implemented below with the same
+ * `ctx.uiWorkspace.openSession()` call the header's subagent catalog makes. A
+ * host without that service receives no callback, so the renderer renders no
+ * "Open agent chat" button.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-hive-panel',
@@ -22,6 +28,46 @@ window.__ModuleLoader__.load({
     const HIVE_PANEL_ID = 'dsh-hive-panel'
     const HIVE_API_PREFIX = '/api/hive'
     const HIVE_NS = 'hive-panel'
+
+    /**
+     * Resolve one optional client service without hard-depending on it, so the
+     * panel still loads in profiles that do not mount workspace navigation.
+     */
+    function clientService(ctx, name) {
+      return typeof ctx.get === 'function' ? ctx.get(name) : undefined;
+    }
+
+    /** Whether this host exposes the Workspace navigation API. */
+    function canOpenSession(ctx) {
+      const navigation = clientService(ctx, 'uiWorkspace');
+      return navigation !== undefined && typeof navigation.openSession === 'function';
+    }
+
+    /**
+     * Open the Session a Hive worker ran in. This mirrors one click on a row of
+     * the conversation header's subagent catalog: the client selection changes
+     * through ctx.uiWorkspace.openSession(target); there is no /session/<id>
+     * route to push. A SubagentAddress carries the breadcrumb facts when the
+     * catalog or Session list already knows the child; a bare id is enough
+     * otherwise because the client resolves it against the host Session list.
+     */
+    function openSession(ctx, sessionId) {
+      if (typeof sessionId !== 'string' || sessionId === '') return;
+      const navigation = clientService(ctx, 'uiWorkspace');
+      if (navigation === undefined || typeof navigation.openSession !== 'function') {
+        console.warn('[hive-panel] uiWorkspace.openSession is unavailable; cannot open the worker chat');
+        return;
+      }
+      const sessions = clientService(ctx, 'sessions');
+      const address = typeof sessions?.subagentAddress === 'function'
+        ? sessions.subagentAddress(sessionId)
+        : undefined;
+      try {
+        navigation.openSession(address === undefined ? sessionId : address);
+      } catch (error) {
+        console.warn('[hive-panel] opening the worker Session failed:', error);
+      }
+    }
 
     /* __HIVE_PANEL_MODULE__ */
 
@@ -42,6 +88,11 @@ window.__ModuleLoader__.load({
           hiveSessionId: typeof sessionId === 'string' ? sessionId : '',
           hiveTranslate: t,
           hiveLocaleSubscribe: (listener) => ctx.locale.subscribe(listener),
+          // Only a host with client navigation receives the callback, so the
+          // renderer renders no chat button anywhere else (no disabled stub).
+          ...(canOpenSession(ctx)
+            ? { hiveOpenSession: (childSessionId) => { openSession(ctx, childSessionId) } }
+            : {}),
         }),
       }, HivePanelMount))
     }

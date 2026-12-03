@@ -263,7 +263,7 @@ npm run check      # node --check on the entry points + the offline verification
 npm pack --dry-run # inspect the published contents
 ```
 
-`scripts/verify.mjs` runs 29 checks against a Cordis-shaped shim: route registration,
+`scripts/verify.mjs` runs 31 checks against a Cordis-shaped shim: route registration,
 Session cwd resolution, sandbox policy, the action allowlist and quoting, read-only
 semantics, response contracts, cold Sessions and the queen lifecycle. It never starts or
 restarts a DSH process.

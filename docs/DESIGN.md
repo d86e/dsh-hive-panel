@@ -17,7 +17,7 @@
 | `lib/index.js` | Host 半：`/api/hive` Connection Fetch 路由、cwd 解析、`ctx.shell` 执行、动作白名单 |
 | `lib/queen.js` | 女王模式：每 Session 内存开关、`hive:queen` system-prompt section、`/queen` 命令 |
 | `lib/client.js` | 浏览器半：`window.__ModuleLoader__.load({ id, factory })`，注册 `conversation.view` 条目 |
-| `src/client.template.js` | client bundle 模板（slot 注册、字典、locale） |
+| `src/client.template.js` | client bundle 模板（slot 注册、字典、locale、打开 worker 会话的 `openSession` 回调） |
 | `scripts/build-client.mjs` | 把 `src/panel.js` 内联进 `lib/client.js`，并注入同源 URL |
 | `scripts/verify.mjs` | 离线验证（Cordis 形状 shim，不启动 DSH） |
 | `docs/DESIGN.md` | 本文件 |
@@ -86,6 +86,8 @@ ctx.slots.inject('conversation.view', () => ctx.slots.register({
     hiveSessionId: typeof sessionId === 'string' ? sessionId : '',
     hiveTranslate: t,
     hiveLocaleSubscribe: listener => ctx.locale.subscribe(listener),
+    // 仅当宿主暴露 ctx.uiWorkspace.openSession 时才有这一项（见 §7）。
+    hiveOpenSession: childSessionId => { /* ... */ },
   }),
 }, HivePanelMount))
 ```
@@ -117,6 +119,11 @@ actionsUrl:  HIVE_API_PREFIX + '?op=action&name={name}' + suffix,
 
 `src/panel.js` 的 `requestAction()` 支持 `{name}` 占位符（独立页面仍用旧的
 `/api/actions/<name>` 形式，保持向后兼容）。**浏览器不传 cwd**；cwd 永远由 host 从 Session 状态推导。
+
+`hiveOpenSession` 不在 `inject(sessionId)` 里无条件出现：只有 `ctx.get('uiWorkspace')`
+的 `openSession` 是函数时才注入，`HivePanelMount` 再把它作为
+`HIVE_PANEL.mount({ openSession })` 传给渲染器。独立页面没有这个选项，卡片详情里就没有
+「打开智能体对话」按钮（见 §7）。
 
 ## 4. 通道（结论：Connection exact Fetch route）
 
@@ -299,7 +306,67 @@ token（PATH 名或绝对路径）。
 `dsh-commands/src/index.ts:285`（`commands.register` 返回 disposer）、
 `dsh-agent/src/runtime-types.ts:300`（`agent/disposed` 载荷 `{ agent }`）。
 
-## 7. 0.2.2-rc.5 实测差异（文档 vs asar 实际代码）
+## 7. 打开 worker 的子智能体会话（结论：客户端导航 API，无 URL）
+
+卡片详情里「最近一次执行」的「打开智能体对话 / Open agent chat」等价于点击顶部
+“子智能体”下拉里的某一项：**只能在客户端插件里调用
+`ctx.uiWorkspace.openSession(target)`**。DSH Web 没有 `/session/<id>` 路由；会话导航
+没有 URL 参与（选择只存在 `dsh.sessions.current` persist store 里），`history.pushState` 不可行。
+
+### 7.1 顶部列表属于哪个包
+
+顶部列表是 Conversation header actions band 里的 `SubagentCatalogAction` /
+`SubagentHeaderLineage`，来自 **`@deepseek-ai/dsh-client-ui-subagent`**；
+`dsh-client-ui-agent-team` 是共享任务板（TeamBoard），不是子智能体列表。
+
+点击一行（`$D/dsh-client-ui-subagent/src/client/SubagentHeaderLineage.tsx:324-332`）：
+
+```ts
+openChild({ parentSessionId, childSessionId: entry.id, mode: entry.mode }) // SubagentAddress
+```
+
+在 `$D/dsh-client-ui-subagent/src/client/index.ts:60-66` 落到：
+
+```ts
+ctx.uiWorkspace.openSession(address /* SubagentAddress */)
+```
+
+### 7.2 确切 API 与参数（0.2.2-rc.5 asar）
+
+| 项 | 结论 | 证据（asar 内路径） |
+| --- | --- | --- |
+| 服务 | `ctx.uiWorkspace`（`UiWorkspaceService`，`Service(ctx, 'uiWorkspace')`） | `dsh-client-ui-workspace/src/client/navigation.ts:166,195` |
+| 方法 | `openSession(target: SessionTarget): void` | `…/navigation.ts:45,293` |
+| 参数 | `SessionTarget = SessionId \| SubagentAddress`；`SubagentAddress = { parentSessionId, childSessionId, mode: 'one-shot' \| 'continuable' \| 'unknown' }` | `dsh-api-session-controller/src/client/contract/sessions.ts:22`、`dsh-subagent/src/control-types.ts:62-71` |
+| 语义 | `replaceMain(target, lifetime.signal, 'reveal')` → `ctx.sessions.retain(target, { source: 'mainView' })`，把选择写进 `dsh.sessions.current`（persist store）并 `ctx.layout.selectPanel(null)`；纯内存选中，不改 URL | `…/navigation.ts:293-295,523-553` |
+| 裸 id 何时可用 | `resolveTarget` 接受裸 `SessionId`：`ctx.sessions.has(id)` 或宿主 `session.list` 里有该行、或能由 `subagentAddress(id)` 推导；否则同步抛 `sessions.retain: unknown session <id>` | `dsh-api-session-controller/src/client/sessions/manager.ts:140-152` |
+| 子会话地址 | `ctx.sessions.subagentAddress(id)`：依次取已 retained 地址、父 Session 的 `subagentCatalog` 行、`origin: 'subagent'` 的列表行（mode 记为 `unknown`）；返回它在面包屑里显示 parent/mode | `…/manager.ts:160-181`、`…/sessions/service.ts:356-358` |
+| 其它入口 | `dsh-client-ui-workspace` 的 `WorkspaceBrowserInjected['open']` 只是再导出一遍 `uiWorkspace.openSession`，不是另一条 API | `…/src/client/index.ts:190-192,303,341` |
+| URL | 会话导航没有 URL 路由，不存在 `/session/<id>`。全 asar 逐文件扫描 `pushState`/`replaceState`：`dsh-client-ui-*` 里只有文档预览的 excel/pdf vendor 产物命中，另有 `dsh-experimental-inspector` 的 DevTools vendor chunk，均与会话导航无关 | 扫描 18783 个文本文件（约 190 MB） |
+
+### 7.3 本插件的落地方式
+
+1. client 半在 `apply` 里实现 `openSession(sessionId)`（`src/client.template.js`）：用
+   `ctx.get('uiWorkspace')` 懒解析可选服务；再用 `ctx.get('sessions')?.subagentAddress(id)`
+   优先取 catalog 地址（与点列表项完全一致），拿不到就传裸 id 让 client 自己解析。
+   用 `ctx.get` 读可选依赖、不写进 `inject`，所以没有 Workspace 导航的 profile 仍能加载插件。
+2. 只有 `uiWorkspace.openSession` 可用时才把 `hiveOpenSession` 放进
+   `conversation.view` 的 `inject(sessionId)` props；`scripts/build-client.mjs` 把它作为
+   `HIVE_PANEL.mount({ openSession })` 传给渲染器。
+3. 渲染器（独立页面与 DSH 共用的 `src/panel.js`）只在 `lastRun.sessionId` 非空**且**
+   `openSession` 是函数时渲染按钮；缺任一半都不渲染（不置灰占位）。点击只调用宿主回调，
+   浏览器从不自己拼路由或 URL。
+4. snapshot 的 `lastRun` 由 `lib/index.js` 原样透传 runner 0.6.4 写入的
+   `sessionId`/`agentName`（有则带、无则省略，legacy 记录形状不变）；不新增 HTTP 路由。
+
+### 7.4 不重启进程的验证边界
+
+客户端导航是浏览器内行为：`scripts/verify.mjs` 用 Cordis 形状 shim 断言
+`inject(sessionId).hiveOpenSession` 存在时把 catalog 地址转发给 `uiWorkspace.openSession`、
+无 `uiWorkspace` 时该 prop 不出现、client bundle 把 `openSession` 传进 mount；真正的
+“切到 worker 会话”仍需在浏览器里点一次确认。
+
+## 8. 0.2.2-rc.5 实测差异（文档 vs asar 实际代码）
 
 研读 `docs/RESEARCH.md` 与 `docs/QUEEN-ACTIVATION.md` 时核对 asar，记录差异如下（以实际代码为准）：
 
@@ -317,7 +384,7 @@ token（PATH 名或绝对路径）。
 | “用 `resolveCore` 解析 hive 二进制” | host 侧无自动解析；本实现用受信配置 `bins` 或 PATH（`hive`/`hive-tasks`/`hive-run`/`moc`） | 找不到命令时返回干净的非 0 退出码与 stderr，不假装成功 |
 | 组合位置行号 | `dsh-base/cordis.patch.yml`：agent `:82`、commands `:321`、system-prompt `:528`、subprocess `:234`、sandbox `:240`、sandbox-policy `:243`、bash-sandbox `:249`、shell-env `:278`；`dsh-web-app/cordis.patch.yml`：connection `:238`、tool-bash disabled `:517` | 文档行号一致；`ctx.shell` 在 host 平面，第三方 bundle patch 可直接 inject |
 
-## 8. 安装与重启
+## 9. 安装与重启
 
 `~/.dsh/profiles/web/package.json`：
 
@@ -334,7 +401,7 @@ token（PATH 名或绝对路径）。
 通过内置 Plugins 页面 / `plugin_manager` 安装时通常由 live profile recompose，无需重启。
 只改 `lib/client.js` 的 UI 代码时，有 client HMR watcher 可不重启 Host。
 
-## 9. 验证（已跑通）
+## 10. 验证（已跑通）
 
 ```bash
 cd /path/to/dsh-hive-panel
@@ -343,10 +410,12 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 26 checks passed
+# 31 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
+client 的 `openSession` 回调注入（有/无 `uiWorkspace` 两种宿主）、snapshot `lastRun` 的
+`sessionId`/`agentName` 透传与 legacy 记录形状、
 Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、冷会话 cwd、未知 op/会话 400、
 只读语义、动作参数校验与 argv 转义、失败信封、无 `ctx.shell` 拒绝挂载、女王激活/隔离/退出/截断，
 以及 snapshot 自动激活、显式关闭后的抑制、`queen-off` 幂等、`autoQueen=false` 与手动 `queen-on`、
@@ -355,12 +424,16 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 
-## 10. 风险与未验证点
+## 11. 风险与未验证点
 
 - **未在真实 DSH Web 页面里端到端跑过**（硬约束：不重启运行中的 dsh web）。挂载点/通道/执行层均按
   asar 公开 API + 官方包用法交叉验证；首次加载若 slot 对 `inject` 有额外要求，需要在浏览器控制台确认。
 - **依赖 0.2.2-rc.5 的公开 API**（`connection.fetch.register`、`ctx.shell`、`workingDirectory`、
-  `systemPrompt.section`、`commands.register`）；升级 DSH 需要回归 `npm run check`。
+  `systemPrompt.section`、`commands.register`，以及浏览器端的
+  `ctx.uiWorkspace.openSession(SessionTarget)`）；升级 DSH 需要回归 `npm run check`。
+- 打开 worker 会话只验证到 shim 层：`uiWorkspace` 服务缺失时插件仍加载且按钮不渲染，
+  但“真的切过去”没有在运行中的页面里点过（不重启进程）；worker 激活产生的子会话只有在
+  runner 0.6.4+ 写完 `.hive/runs/<id>.json` 后才会出现按钮。
 - 冷会话只能拿 `header.cwd`；`cd` 后的有效 cwd 在 resume 前不可见。
 - 每次轮询会 spawn 1–5 个 CLI 进程（实测单命令 ~110–124 ms），3 s 间隔足够；多客户端同时打开会叠加。
 - 自动女王只以 `refs/hive/v1` 为准：任何已初始化的仓库在该 Session 第一次快照时即进入女王模式；
