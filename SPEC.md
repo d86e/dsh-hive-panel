@@ -135,7 +135,7 @@ these top-level fields:
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry block renew mode learn recall verdict run
-commit doctor roles-add` plus the host-memory actions `queen-on` and `queen-off`.
+commit doctor roles-add remove` plus the host-memory actions `queen-on` and `queen-off`.
 
 ### 6.1 `roles-add`
 
@@ -158,6 +158,27 @@ cwd through the shell seam (argv tokens, single-quoted; no shell interpolation).
 - Success: `200 { ok:true, code:0, stdout:"added role …\nwrote .hive/roles/<name>.md\n",
   stderr:"" }`; the new role appears under snapshot `roles.list` on the next poll.
   Mutating action: requires `writable: true`, otherwise `403` read-only.
+
+### 6.2 `remove`
+
+`POST ?op=action&name=remove&sessionId=<id>` with JSON body:
+
+```json
+{ "id": "auth-takes-an-object-dea2" }
+```
+
+Maps to `hive tasks rm <id>` in the Session cwd: the `hive` router forwards `tasks` to
+hive-tasks (`bin: 'hive'`, argv `['tasks', 'rm', <id>]`), through the same shell seam.
+
+- `id` (required) — `^[a-z0-9][a-z0-9-]{1,63}$`. The rule is deliberately stricter than
+  the general card id space (`ID_RE`) because this action is destructive.
+- `--force` is never sent. A claimed card is refused by the CLI (exit `2`, stderr
+  `task … is claimed by …; release or reopen it first, or use --force`), and the CLI
+  stderr reaches the panel unchanged as `ok:false, code:2`. A second delete reports
+  `no such task` the same way: the action never silently succeeds twice.
+- Success: `200 { ok:true, code:0, stdout:"<id>  deleted  [<state>]  <title>\n", stderr:"" }`.
+  The card disappears from the next snapshot poll. Mutating action: requires
+  `writable: true`, otherwise `403` read-only.
 
 For every action the host builds one fixed command template. Each argument field is
 validated (id, agent, ttl, sha, ref mode, integer ranges, string length, NUL) and every

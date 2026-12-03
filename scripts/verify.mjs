@@ -151,8 +151,8 @@ const host = await import(pathToFileURL(files.host).href + '?verify=' + Date.now
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
-assert.equal(host.ACTION_NAMES.length, 17)
-for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add']) {
+assert.equal(host.ACTION_NAMES.length, 18)
+for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'remove']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 ok('host half has no proxy code; exports the native route + action allowlist')
@@ -390,7 +390,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(catalog.body.actions.includes('queen-on'))
   assert.ok(catalog.body.actions.includes('queen-off'))
   assert.ok(catalog.body.actions.includes('roles-add'))
-  assert.equal(catalog.body.actions.length, 19)
+  assert.ok(catalog.body.actions.includes('remove'))
+  assert.equal(catalog.body.actions.length, 20)
   const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
   assert.equal(unknown.status, 400)
   assert.equal(unknown.body.error.code, 'hive/unknown-op')
@@ -534,6 +535,57 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(snap.body.roles.limits, {})
   assert.match(snap.body.roles.error, /invalid \.hive\/limits\.json/)
   ok('a duplicate role returns the CLI stderr in the envelope; a bad limits file is reported in roles.error')
+}
+
+// ── 10d. remove action: hive router argv, strict id, stderr passthrough ────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'tasks'") && spec.command.includes("'rm'")) {
+        if (spec.command.includes("'gone-card'")) {
+          return { exitCode: 2, stderr: 'hive-tasks: no such task: gone-card\n' }
+        }
+        return { exitCode: 0, stdout: 'card-1a  deleted  [pending]  card one\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const removed = await call(route, { method: 'POST', query: { op: 'action', name: 'remove', sessionId: 's-live' }, body: { id: 'card-1a' } })
+  assert.equal(removed.status, 200)
+  assert.deepEqual(removed.body, { ok: true, code: 0, stdout: 'card-1a  deleted  [pending]  card one\n', stderr: '' })
+  const execution = shim.executions.at(-1)
+  assert.equal(execution.command, "'hive' 'tasks' 'rm' 'card-1a'", 'remove must go through the hive tasks router')
+  assert.equal(execution.command.includes('--force'), false, 'the panel must never send --force')
+  assert.equal(execution.workdir, repo)
+  assert.deepEqual(execution.sandboxPolicy, { mode: 'workspace-write', workspaceRoot: repo, sessionId: 's-live' })
+  assert.equal(host.commandForAction('remove', { id: 'card-1a' }), "'hive' 'tasks' 'rm' 'card-1a'")
+
+  const before = shim.executions.length
+  for (const body of [{}, { id: 'Card-1a' }, { id: 'a' }, { id: 'a'.repeat(65) }, { id: 'card_1a' }, { id: 'x; rm -rf /' }]) {
+    const rejected = await call(route, { method: 'POST', query: { op: 'action', name: 'remove', sessionId: 's-live' }, body })
+    assert.equal(rejected.status, 400, 'remove must reject ' + JSON.stringify(body))
+    assert.equal(rejected.body.ok, false)
+    assert.equal(rejected.body.code, 2)
+    assert.match(rejected.body.stderr, /^hive\/invalid-argument: /)
+  }
+  assert.equal(shim.executions.length, before, 'a rejected remove must not spawn anything')
+
+  // A second delete is not idempotent: the CLI's "no such task" must survive.
+  const duplicate = await call(route, { method: 'POST', query: { op: 'action', name: 'remove', sessionId: 's-live' }, body: { id: 'gone-card' } })
+  assert.equal(duplicate.status, 400)
+  assert.deepEqual(duplicate.body, { ok: false, code: 2, stdout: '', stderr: 'hive-tasks: no such task: gone-card\n' })
+
+  const readonly = createCtx({ live, cwdOf })
+  host.apply(readonly.ctx, {})
+  const denied = await call(readonly.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'remove', sessionId: 's-live' }, body: { id: 'card-1a' } })
+  assert.equal(denied.status, 403)
+  assert.deepEqual(denied.body, { ok: false, code: 2, stdout: '', stderr: 'read-only: hive-panel writable=false' })
+  assert.equal(readonly.executions.length, 0)
+  ok('remove sends hive tasks rm through the router, validates the card id and passes stderr through')
 }
 
 // ── 11. fail loud without ctx.shell ─────────────────────────────────────────

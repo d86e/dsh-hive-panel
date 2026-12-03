@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Added
+
+- `remove` panel action: deletes a task card through `hive tasks rm <id>` (the hive
+  router forwards `tasks` to hive-tasks) with a strict lowercase card-id check
+  (`^[a-z0-9][a-z0-9-]{1,63}$`) and no `--force`. The CLI stderr reaches the panel
+  unchanged: a claimed card's refusal, and a second delete's "not found", both keep
+  `ok:false, code:2` plus that stderr. The shared renderer's drawer exposes the action
+  as a red button with a second confirmation. `lib/client.js` rebuilt.
+
 ## [0.1.4] - 2026-12-04
 
 ### Changed
