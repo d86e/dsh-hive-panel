@@ -1,3 +1,13 @@
+## [0.2.3] - 2026-12-04
+
+### Added
+
+- Queen activation now registers the queen Session id with the resident
+  `dsh-hive-runner` supervisor (`ctx.get('hiveSupervisor').setQueenSession()`).
+  Every panel snapshot re-registers it, so after a plugin restart the next panel
+  access restores the parent; the runner then dispatches card workers into the
+  queen conversation instead of a hidden session or an arbitrary live agent.
+
 ## [0.2.2] - 2026-12-04
 
 ### Added
