@@ -23,6 +23,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 22 checks now cover snapshot auto-activation, queen-off suppression and command symmetry.
 
+### Published
+
+- npm: `dsh-hive-panel@0.1.1` on 2026-12-04.
+
 ## [0.1.0] - 2026-12-04
 
 First public snapshot.
