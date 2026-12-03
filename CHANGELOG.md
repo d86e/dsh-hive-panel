@@ -8,6 +8,10 @@
 - Modal backdrops are transparent so the board stays visible behind card and task
   dialogs; browser bundle rebuilt.
 
+### Published
+
+- npm: `dsh-hive-panel@0.1.6` on 2026-12-04.
+
 ## [0.1.5] - 2026-12-04
 
 ### Added
