@@ -6,6 +6,10 @@
 - The queen notice only documents `/queen off` as the exit; the "dismissing does not
   change state" clarification moved into the close button's title/aria-label.
 
+### Published
+
+- npm: `dsh-hive-panel@0.1.8` on 2026-12-04.
+
 ## [0.1.6] - 2026-12-04
 
 ### Changed
