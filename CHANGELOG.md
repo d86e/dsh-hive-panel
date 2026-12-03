@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-04
+
+### Fixed
+
+- Chinese terminology: the queen is labelled 女王 again and worker labels stay 工蜂;
+  the browser bundle was rebuilt so the tab matches the standalone panel wording.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added
