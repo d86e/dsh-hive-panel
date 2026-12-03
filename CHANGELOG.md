@@ -1,3 +1,19 @@
+## [0.1.5] - 2026-12-04
+
+### Added
+
+- A roles snapshot view and the roles-add action (including an optional role description);
+  card removal is now part of the allowlisted action catalog.
+- Card details open in a centered modal, the new-task form keeps its values on validation
+  errors, and the task cap is labelled "Max tasks".
+- The panel mirrors the standalone board: inlined supervisor, settings gear in the toolbar,
+  pause as a toolbar action, simplified menu and unified icons.
+
+### Fixed
+
+- Settings action button alignment.
+- 25 checks now cover the roles snapshot view, roles-add and the remove allowlist.
+
 ## [Unreleased]
 
 ### Added
