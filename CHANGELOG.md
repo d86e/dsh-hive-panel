@@ -25,6 +25,10 @@
   `ok:false, code:2` plus that stderr. The shared renderer's drawer exposes the action
   as a red button with a second confirmation. `lib/client.js` rebuilt.
 
+### Published
+
+- npm: `dsh-hive-panel@0.1.5` on 2026-12-04.
+
 ## [0.1.4] - 2026-12-04
 
 ### Changed
