@@ -20,6 +20,10 @@
 
 - `npm run check` passes with the action catalog at 18 allowlisted actions.
 
+### Published
+
+- npm: `dsh-hive-panel@0.2.0` on 2026-12-04.
+
 ## [0.1.8] - 2026-12-04
 
 ### Fixed
