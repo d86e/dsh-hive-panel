@@ -2,7 +2,7 @@
 
 ### Added
 
-- The card drawer's "Last run" block reports merge-on-commit overlaps and the
+- The card drawer's "Last run" block reports hive-consensus overlaps and the
   worker's memory recall, synced from hive-panel 0.4.2: one "Also writing"
   (同时写入) row lists the other agents that announced the same paths, and one
   line reads the lessons summary ("Read N lessons" / 读取了 N 条经验, or
