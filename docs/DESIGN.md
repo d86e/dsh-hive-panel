@@ -165,7 +165,7 @@ interface ConnectionFetchRoute {
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, tasks, stats, events, writable, queen, roles }` |
+| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, roles }` |
 | `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, autoQueen, actions: string[], repo }` |
 | `POST /api/hive?op=action&name=<name>&sessionId=<id>`（JSON body） | 动作结果 `{ ok, code, stdout, stderr }` |
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
@@ -230,6 +230,9 @@ child_process 会绕过 Session sandbox mode、凭证擦除、超时/输出上�
 | 快照 | `hive board --json`、`hive-tasks list --json`、`hive-tasks stats --json`、`hive roles list --json` |
 | 快照探针 | `git for-each-ref --format=%(refname) refs/hive/v1`、`git cat-file -p refs/hive/v1/mode` |
 | 动作 | `init add plan claim done fail retry renew mode learn recall verdict run commit doctor roles-add roles-remove remove` |
+
+`hive board --json` 失败（未执行、超时、非零退出、非法 JSON）时 `board` 保持 `[]`，
+`boardError` 携带退出状态和 stderr 等诊断；这样空看板与“读失败”不再混淆。
 
 动作表沿用 `hive-panel/src/actions.js` 的 argv 构造；每个字段先校验（id/agent/ttl/sha/mode/整数范围/
 字符串长度/NUL），再作为独立 argv token 用单引号严格转义：
