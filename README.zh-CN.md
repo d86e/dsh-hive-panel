@@ -176,6 +176,8 @@ DSH 宿主进程
 
 **看板是空的。** 先看视图里的 `initialised`。仓库不在 git 下、或还没初始化时会显示初始化按钮；已初始化但空，通常是宿主进程找不到 Hive 二进制——面板已经会自动用 `npx` 重试。按报错里的安装提示处理（或者在终端跑 `hive-tasks list --json`，把 `bins` 固定到那个可执行文件）。
 
+**智能体条显示 `hive board` 错误而不是「后台无智能体」。** board CLI 没有执行成功，条上会保留退出状态和 stderr。常见原因是 `bins.hive` 的绝对路径指向源码 checkout 里的 umbrella `hive` router，而该目录没有 `node_modules`：router 找不到 `hive-consensus`，以 127 退出且没有任何输出。在该 checkout 里跑 `npm install`，或把 `bins.hive` 指到 `hive-consensus/bin/hive.js`（`hive roles` 仍需要 router）。
+
 **按钮全灰 / 提示只读。** `writable` 还是 `false`。在 profile 配置里改成 `true` 并重启 DSH。只读模式下「初始化 Hive」也不可用。
 
 **提示连接断开或拿不到快照。** 面板从 Session 解析仓库：保持 Session 活着，或重新打开冷会话，让记录的工作目录可读。仍然失败就看 DSH 日志，并确认插件版本与安装的 DSH（0.2.2-rc.5）匹配。

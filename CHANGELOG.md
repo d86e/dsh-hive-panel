@@ -1,3 +1,16 @@
+## [0.2.1] - 2026-12-04
+
+### Fixed
+
+- A failed `hive board --json` read no longer becomes a silent empty board: the snapshot
+  carries `boardError` with the exit status and CLI stderr (or a timeout/malformed-JSON
+  diagnostic), and the agents strip shows that diagnostic instead of "No agents yet".
+  This surfaced the live setup where an absolute `bins.hive` umbrella router could not
+  resolve its `hive-consensus` core and exited 127 with empty output.
+- An in-progress card's last-run record now exposes the worker Session as soon as the
+  activation is accepted (paired with dsh-hive-runner 0.6.5), so the card drawer's
+  "Open agent chat" button appears for running cards too.
+
 ## [0.2.0] - 2026-12-04
 
 ### Changed

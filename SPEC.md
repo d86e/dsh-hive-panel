@@ -81,6 +81,7 @@ these top-level fields:
   "initialised": true,
   "mode": "free",
   "board": {},
+  "boardError": null,
   "tasks": {},
   "stats": {},
   "events": [],
@@ -98,6 +99,10 @@ these top-level fields:
 
 - `initialised` — `refs/hive/v1` exists in the repository (a refs probe), not a guess.
 - `board`, `tasks`, `stats` — parsed JSON from the configured Hive binaries.
+- `boardError` — `null` when `hive board --json` ran and returned a JSON array;
+  otherwise a one-line diagnostic naming the failure ("did not run", timeout, exit
+  status with the CLI stderr, or malformed JSON). `board` stays `[]` in that case,
+  so consumers can distinguish "nobody is working" from "the board CLI did not run".
 - `events` — the newest 80 lines of `<cwd>/.hive/events.jsonl`, newest first.
 - `writable` — the plugin configuration (`false` by default).
 - `queen` — current host-memory queen mode for this Session: `active` is a boolean,
@@ -113,8 +118,9 @@ these top-level fields:
   runtime counts) are exposed by the hive-runner supervisor status endpoint instead.
   A successful `roles-add` shows up here on the next poll.
 - An uninitialised repository returns the same shape with empty reads after only the
-  refs probe; `roles` is then `{ list: [], limits: {}, error: null }`; `queen` may
-  still be active there after an explicit activation.
+  refs probe; `boardError` and `roles` errors are then `null`, and `roles` is
+  `{ list: [], limits: {}, error: null }`; `queen` may still be active there after an
+  explicit activation.
 
 ## 5. Action envelope
 

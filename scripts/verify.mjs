@@ -87,6 +87,7 @@ assert.ok(clientSource.includes('ctx.locale.bind('), 'the client half never bind
 assert.ok(clientSource.includes('uiWorkspace'), 'the client bundle never resolves workspace navigation')
 assert.ok(clientSource.includes('hiveOpenSession'), 'the client bundle never forwards an open-session callback')
 assert.ok(clientSource.includes('drawer.openChat'), 'the inlined renderer lost the Open agent chat copy')
+assert.ok(clientSource.includes('boardError'), 'the inlined renderer lost the board diagnostic rendering')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
@@ -353,14 +354,15 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(outcome.body.writable, false)
   assert.equal(outcome.body.mode.mode, 'free')
   assert.deepEqual(outcome.body.board, [{ agent: 'w1', state: 'claimed', task: 'c1' }])
+  assert.equal(outcome.body.boardError, null, 'a successful board read carries no error')
   assert.deepEqual(outcome.body.tasks, [{ id: 'c1', title: 'card one', state: 'pending', role: 'coder', lastRun: null }])
   assert.equal(outcome.body.stats.total, 1)
   assert.equal(outcome.body.events.length, 2)
   assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
-  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'tasks', 'stats', 'events', 'writable', 'queen', 'roles']) {
+  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'boardError', 'tasks', 'stats', 'events', 'writable', 'queen', 'roles']) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
-  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'events', 'initialised', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'events', 'initialised', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
   assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
   assert.deepEqual(outcome.body.roles, {
     list: [
@@ -384,7 +386,48 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     assert.ok(execution.command.startsWith("'hive'") || execution.command.startsWith("'hive-tasks'") || execution.command.startsWith("'git'"))
   }
   ok('GET op=snapshot runs fixed Hive CLI commands in the Session cwd under its sandbox policy')
-  ok('snapshot keeps the { at, repo, initialised, mode, board, tasks, stats, events, writable, queen, roles } contract')
+  ok('snapshot keeps the { at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, roles } contract')
+}
+
+// ── 6d. a failed board read is a diagnostic, never a silent empty board ────
+{
+  const failingBoard = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'for-each-ref'")) return { exitCode: 0, stdout: 'refs/hive/v1/mode\n' }
+      if (spec.command.includes("'board'")) return { exitCode: 1, stderr: 'fatal: refs/hive/v1/board is unreadable\n' }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(failingBoard.ctx, {})
+  const failed = await call(failingBoard.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(failed.status, 200, 'a board failure must not fail the whole snapshot')
+  assert.deepEqual(failed.body.board, [], 'a failed board read keeps the empty array for the board field')
+  assert.match(failed.body.boardError, /hive board exited 1/, 'the snapshot must name the failed command')
+  assert.match(failed.body.boardError, /board is unreadable/, 'the snapshot must keep the CLI stderr')
+  ok('a failed hive board read puts a diagnostic in boardError instead of a silent empty board')
+
+  const malformedBoard = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'for-each-ref'")) return { exitCode: 0, stdout: 'refs/hive/v1/mode\n' }
+      if (spec.command.includes("'board'")) return { exitCode: 0, stdout: '{ not a board array' }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(malformedBoard.ctx, {})
+  const malformed = await call(malformedBoard.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(malformed.status, 200)
+  assert.deepEqual(malformed.body.board, [])
+  assert.match(malformed.body.boardError, /no JSON/, 'malformed board JSON is diagnosed, not swallowed')
+  ok('malformed hive board JSON is diagnosed in boardError')
+
+  assert.match(host.snapshotReadError(undefined, 'hive board'), /did not run/)
+  assert.equal(host.snapshotReadError({ exitCode: 0, stdout: { text: '[]' } }, 'hive board'), null)
+  assert.deepEqual(host.parseBoardSnapshot({ exitCode: 0, stdout: { text: '[]' } }), { board: [], boardError: null })
+  assert.match(host.parseBoardSnapshot(undefined).boardError, /did not run/)
 }
 
 // ── 6b. uninitialised repo: no Hive CLI fan-out ─────────────────────────────

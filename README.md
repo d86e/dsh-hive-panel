@@ -219,6 +219,13 @@ initialised but empty, the Hive binaries are probably not reachable from the hos
 the panel already retries each one through `npx`. Follow the install hint in the error
 (or run `hive-tasks list --json` in a terminal and pin `bins` to that executable).
 
+**The agents strip shows a `hive board` error instead of "No agents yet".** The board CLI
+did not run successfully; the strip keeps its exit status and stderr. A common cause is a
+`bins.hive` absolute path to the umbrella `hive` router on a source checkout without
+`node_modules`: the router then cannot resolve `hive-consensus` and exits 127 with empty
+output. Either run `npm install` in that checkout or point `bins.hive` at
+`hive-consensus/bin/hive.js` (the router is still needed for `hive roles`).
+
 **Every button is disabled or the view says read-only.** `writable` is still `false`.
 Set it to `true` in the profile config and restart DSH. Read-only mode also disables the
 initialise button.
