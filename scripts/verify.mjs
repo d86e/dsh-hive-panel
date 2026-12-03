@@ -19,6 +19,9 @@
  *  10. A successful init + refs/hive/v1 marks that Session as queen, renders the
  *      capped <cwd>/.hive/roles/queen.md through ctx.systemPrompt.section, never
  *      leaks to another Session, and exits via /queen off or name=queen-off.
+ *  11. An initialised repo auto-enters queen mode from op=snapshot (source
+ *      "auto"), explicit off suppresses re-activation, queen-off is idempotent,
+ *      and config autoQueen=false leaves activation to name=queen-on.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -296,10 +299,11 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(outcome.body.stats.total, 1)
   assert.equal(outcome.body.events.length, 2)
   assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
-  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'tasks', 'stats', 'events', 'writable']) {
+  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'tasks', 'stats', 'events', 'writable', 'queen']) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
-  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'events', 'initialised', 'mode', 'repo', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'events', 'initialised', 'mode', 'queen', 'repo', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
   const commands = shim.executions.map(execution => execution.command)
   assert.ok(commands.includes(host.snapshotCliCommands().board), 'snapshot never ran hive board --json')
   assert.ok(commands.includes(host.snapshotCliCommands().tasks), 'snapshot never ran hive-tasks list --json')
@@ -313,7 +317,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     assert.ok(execution.command.startsWith("'hive'") || execution.command.startsWith("'hive-tasks'") || execution.command.startsWith("'git'"))
   }
   ok('GET op=snapshot runs fixed Hive CLI commands in the Session cwd under its sandbox policy')
-  ok('snapshot keeps the { at, repo, initialised, mode, board, tasks, stats, events, writable } contract')
+  ok('snapshot keeps the { at, repo, initialised, mode, board, tasks, stats, events, writable, queen } contract')
 }
 
 // ── 6b. uninitialised repo: no Hive CLI fan-out ─────────────────────────────
@@ -362,8 +366,10 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(catalog.status, 200)
   assert.equal(catalog.body.writable, false)
   assert.equal(catalog.body.repo, repo)
+  assert.equal(catalog.body.autoQueen, true)
+  assert.ok(catalog.body.actions.includes('queen-on'))
   assert.ok(catalog.body.actions.includes('queen-off'))
-  assert.equal(catalog.body.actions.length, 17)
+  assert.equal(catalog.body.actions.length, 18)
   const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
   assert.equal(unknown.status, 400)
   assert.equal(unknown.body.error.code, 'hive/unknown-op')
@@ -489,6 +495,82 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(text.length <= 4096, 'a 20k role file must be truncated to 4096 characters')
   assert.ok(text.includes('truncated'), 'truncation must be signalled in the prompt text')
   ok('a 20k role file is truncated to 4096 characters and marked truncated')
+}
+
+// ── 12c. snapshot auto-queen / explicit off / queen-on ─────────────────────
+{
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, {})
+  const route = shim.routes.get('/api/hive')
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const agent = { session: { id: 's-live' } }
+  const snapshot = () => call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+
+  assert.equal(section.text({ agent }), '')
+  const first = await snapshot()
+  assert.equal(first.status, 200)
+  assert.deepEqual(first.body.queen, { active: true, source: 'auto', repo })
+  assert.match(section.text({ agent }), /You plan, you do not code/)
+
+  // Repeated polling is idempotent: the auto state stays, it never flips source.
+  const second = await snapshot()
+  assert.deepEqual(second.body.queen, { active: true, source: 'auto', repo })
+
+  // Explicit off is remembered; the next snapshot must not re-activate.
+  const offFirst = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
+  assert.equal(offFirst.status, 200)
+  assert.deepEqual(offFirst.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  const offSecond = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
+  assert.equal(offSecond.status, 200, 'queen-off must be idempotent')
+  assert.deepEqual(offSecond.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  const afterOff = await snapshot()
+  assert.deepEqual(afterOff.body.queen, { active: false, source: null, repo })
+  assert.equal(section.text({ agent }), '')
+
+  // queen-on re-enables explicitly and marks the source manual.
+  const on = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-live' }, body: {} })
+  assert.equal(on.status, 200)
+  assert.deepEqual(on.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  assert.deepEqual((await snapshot()).body.queen, { active: true, source: 'manual', repo })
+  // /queen off suppresses auto again; /queen on re-enables manually.
+  const commandOff = shim.commands.get('queen').handler({ agent, rawInput: ' off ', signal: {}, attachments: [], commandId: 'cmd-2' })
+  assert.equal(commandOff.kind, 'success')
+  assert.deepEqual((await snapshot()).body.queen, { active: false, source: null, repo })
+  const commandOn = shim.commands.get('queen').handler({ agent, rawInput: ' on ', signal: {}, attachments: [], commandId: 'cmd-3' })
+  assert.equal(commandOn.kind, 'success')
+  assert.deepEqual((await snapshot()).body.queen, { active: true, source: 'manual', repo })
+  ok('snapshot auto-queens an initialised repo; explicit off suppresses it (idempotent); queen-on and /queen on re-enable')
+}
+
+// ── 12d. autoQueen=false, manual activation, stable error codes ────────────
+{
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, { autoQueen: false })
+  const route = shim.routes.get('/api/hive')
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const agent = { session: { id: 's-live' } }
+  const snapshot = () => call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+
+  const idle = await snapshot()
+  assert.deepEqual(idle.body.queen, { active: false, source: null, repo })
+  assert.equal(section.text({ agent }), '')
+  const catalog = await call(route, { query: { op: 'actions', sessionId: 's-live' } })
+  assert.equal(catalog.body.autoQueen, false)
+
+  const manual = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-live' }, body: {} })
+  assert.equal(manual.status, 200)
+  assert.deepEqual((await snapshot()).body.queen, { active: true, source: 'manual', repo })
+  assert.deepEqual((await snapshot()).body.queen, { active: true, source: 'manual', repo }, 'a manual activation must not be downgraded to auto')
+
+  const missing = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 'nope' }, body: {} })
+  assert.equal(missing.status, 400)
+  assert.equal(missing.body.ok, false)
+  assert.equal(missing.body.code, 2)
+  assert.match(missing.body.stderr, /^hive\/session-unknown: /)
+  const unknown = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-nope', sessionId: 's-live' }, body: {} })
+  assert.equal(unknown.status, 400)
+  assert.match(unknown.body.stderr, /^hive\/unknown-action: /)
+  ok('autoQueen=false leaves snapshots inactive until name=queen-on; queen errors carry hive/* codes')
 }
 
 // ── 13. queen state never enters the durable session log ───────────────────

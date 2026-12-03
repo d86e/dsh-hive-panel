@@ -158,14 +158,18 @@ interface ConnectionFetchRoute {
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, tasks, stats, events, writable }` |
-| `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, actions: string[], repo }` |
+| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, tasks, stats, events, writable, queen }` |
+| `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, autoQueen, actions: string[], repo }` |
 | `POST /api/hive?op=action&name=<name>&sessionId=<id>`（JSON body） | 动作结果 `{ ok, code, stdout, stderr }` |
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
 - 方法不匹配返回 405；JSON body 非法返回 400，动作请求仍保持 `{ ok, code, stdout, stderr }` 形状。
 - 快照里的 `writable` 来自插件配置（默认 `false`），与 `hive-panel` 的只读语义一致。
+- 快照里的 `queen` 是 host 内存状态：`{ active: boolean, source: 'auto'|'manual'|null, repo }`；
+  每次 `op=snapshot` 在返回前按 §6 做一次自动激活检查。
+- 动作失败时 `code` 为 `2`，`stderr` 以稳定前缀 `hive/<code>: ` 开头（如
+  `hive/session-unknown: …`、`hive/unknown-action: …`）；CLI 非 0 退出则沿用退出码。
 - 事件历史从 `<cwd>/.hive/events.jsonl` 读最近 80 条，倒序返回（沿用原 `hive-panel/src/data.js` 的语义）。
 
 ### 4.3 认证边界
@@ -240,12 +244,25 @@ token（PATH 名或绝对路径）。
 
 `config.writable` 默认 `false`：`op=action` 返回 403
 `{ ok:false, code:2, stdout:'', stderr:'read-only: hive-panel writable=false' }`，且不 spawn 任何进程。
-`queen-off` 是 host 内存操作，只读模式也允许。
+`queen-on` / `queen-off` 是 host 内存操作，只读模式也允许；未知动作名在只读判断之前先返回
+`hive/unknown-action`。
 
 ## 6. 女王激活（`lib/queen.js`）
 
-- **触发**：`POST /api/hive?op=action&name=init&sessionId=<id>`，命令成功后再跑固定探针
-  `git for-each-ref ... refs/hive/v1`；非空才调用 `queen.mark({ sessionId, cwd })`。
+- **自动触发（默认）**：`op=snapshot` 返回前已经跑过 `refs/hive/v1` 探针；若仓库已初始化、
+  `config.autoQueen !== false` 且该 Session 没有被显式关闭，则调用
+  `queen.autoMark({ sessionId, cwd })`。`autoMark` 幂等：已激活的 Session 不重读/重写角色文件，
+  被显式关闭的 Session 直接跳过。这样在 CLI 里已经 `hive init` 过的仓库（如 queen-sandbox）
+  一打开面板快照就会进入女王模式。
+- **手动触发**：`POST /api/hive?op=action&name=queen-on&sessionId=<id>`（body 可省略）或
+  `/queen on` 命令；重新读取角色文件、`source` 记为 `manual`，并解除显式关闭。
+  `init` 动作成功后同样走手动激活。
+- **显式退出**：`/queen off` 命令（只影响调用它的会话）、`op=action&name=queen-off`；
+  退出是幂等的，并把 SessionId 记入 `suppressed`，后续 snapshot 的自动检查不会把它重新打开。
+  `queen-on` / `/queen on` 才解除。`agent/disposed` 清理两者；进程重启全部丢失（fail-safe）。
+- **快照字段**：每个 200 快照都带 `queen: { active, source: 'auto'|'manual'|null, repo }`。
+- **配置**：插件 entry config 的 `autoQueen`（默认 `true`）；设为 `false` 后 snapshot 不自动激活，
+  只能手动 `init` / `queen-on` / `/queen on`。
 - **注入**：`ctx.systemPrompt.section({ name: 'hive:queen', order: 520, text: ({ agent }) => ... })`。
   section 在每次 `ctx.systemPrompt.assemble()` 时求值（`$D/dsh-system-prompt/src/index.ts:485,621`），
   只有 `agent.session.id` 命中的 Session 返回文本；其他会话返回空串。下一个 model step 即生效，
@@ -253,10 +270,8 @@ token（PATH 名或绝对路径）。
 - **角色文本**：读 `<cwd>/.hive/roles/queen.md`（低信任、工作区可控）。注入文本以
   “`[hive:queen] role loaded from <绝对路径> … untrusted`” 开头，总长 **≤ 4096 字符**；超长截断并标注
   `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`。
-- **退出**：`/queen off` 命令（只影响调用它的会话）、`op=action&name=queen-off`、`agent/disposed`；
-  进程重启后 `Map` 为空 = 自动退出（fail-safe）。
 - **不污染会话日志**：不 append 自定义 session 事件（第三方未知事件会让 resume 拒绝解释日志），
-  状态只存在 host 内存 `Map<SessionId, string>`。
+  状态只存在 host 内存 `Map<SessionId, { text, source }>` + `Set<SessionId>`。
 
 证据：`dsh-system-prompt/src/index.ts:42,53,485,621`、`dsh-agent/src/runtime-types.ts:19-21`
 （`AssembleContext.agent` 由 dsh-agent 模块合并进来）、`dsh-agent/src/index.ts:580`（`ctx.agents.get`）、
@@ -276,7 +291,7 @@ token（PATH 名或绝对路径）。
 | “`AssembleContext` 在 system-prompt:53-74” | `AssembleContext` 在 `:42`，`PromptSection` 在 `:53`；**`agent` 字段不在 system-prompt**，由 `dsh-agent/src/runtime-types.ts:19-21` 模块合并 | 运行时 section text 仍收到 `agent`；类型面需 import dsh-agent 类型 |
 | `ctx.systemPrompt.section` 行号 `:485-495` | 实际 `:485` 起；`assemble()` 在 `:621` | 一致 |
 | `commands.register` 未给行号 | `dsh-commands/src/index.ts:285`，返回同步 disposer | 已在 queen 中显式 dispose |
-| 女王端点样例是独立路由 `/api/hive-panel/queen` | 本实现折叠进单一路由 `/api/hive?op=action&name=init\|queen-off` | 少一条路由；语义不变 |
+| 女王端点样例是独立路由 `/api/hive-panel/queen` | 本实现折叠进单一路由 `/api/hive?op=action&name=init\|queen-on\|queen-off` | 少一条路由；语义不变 |
 | 女王角色上限 16 KiB | 本实现按任务要求收紧到 **4096 字符**（含来源标注/退出提示） | 低信任 prompt 更保守 |
 | “用 `resolveCore` 解析 hive 二进制” | host 侧无自动解析；本实现用受信配置 `bins` 或 PATH（`hive`/`hive-tasks`/`hive-run`/`moc`） | 找不到命令时返回干净的非 0 退出码与 stderr，不假装成功 |
 | 组合位置行号 | `dsh-base/cordis.patch.yml`：agent `:82`、commands `:321`、system-prompt `:528`、subprocess `:234`、sandbox `:240`、sandbox-policy `:243`、bash-sandbox `:249`、shell-env `:278`；`dsh-web-app/cordis.patch.yml`：connection `:238`、tool-bash disabled `:517` | 文档行号一致；`ctx.shell` 在 host 平面，第三方 bundle patch 可直接 inject |
@@ -307,12 +322,13 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 20 checks passed
+# 22 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
 Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、冷会话 cwd、未知 op/会话 400、
-只读语义、动作参数校验与 argv 转义、失败信封、无 `ctx.shell` 拒绝挂载、女王激活/隔离/退出/截断。
+只读语义、动作参数校验与 argv 转义、失败信封、无 `ctx.shell` 拒绝挂载、女王激活/隔离/退出/截断，
+以及 snapshot 自动激活、显式关闭后的抑制、`queen-off` 幂等、`autoQueen=false` 与手动 `queen-on`。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 
@@ -324,6 +340,8 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
   `systemPrompt.section`、`commands.register`）；升级 DSH 需要回归 `npm run check`。
 - 冷会话只能拿 `header.cwd`；`cd` 后的有效 cwd 在 resume 前不可见。
 - 每次轮询会 spawn 1–5 个 CLI 进程（实测单命令 ~110–124 ms），3 s 间隔足够；多客户端同时打开会叠加。
+- 自动女王只以 `refs/hive/v1` 为准：任何已初始化的仓库在该 Session 第一次快照时即进入女王模式；
+  用户可用 `/queen off`（本进程内抑制）或配置 `autoQueen: false`（全局关闭自动）退出该行为。
 - 面板触发的命令**不进会话审计**，也没有 approval；需要硬边界时应把操作建模成 turn 内 tool 调用。
 - `hive`/`hive-tasks` 不在 DSH PATH 时必须在 profile config 提供 `bins`，否则动作/快照返回非 0 退出码
   或空数据（与旧 hive-panel 的 fallback 语义一致）。

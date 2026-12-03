@@ -12,6 +12,9 @@
       config:
         # Mutating actions (init/add/claim/done/...) stay disabled by default.
         writable: false
+        # An initialised Session auto-enters queen mode from the snapshot loop.
+        # Set false to require /queen on or the queen-on action.
+        autoQueen: true
         # Trusted host-side executables. Omit to use PATH names; absolute paths
         # are useful when hive/hive-tasks are not installed on the DSH PATH.
         # bins:

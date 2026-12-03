@@ -60,13 +60,14 @@ Requests:
 | Request | Response |
 | --- | --- |
 | `GET ?op=snapshot&sessionId=<id>` | `200` snapshot object (§4) |
-| `GET ?op=actions&sessionId=<id>` | `200 { writable, actions, repo }` |
+| `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
 | `POST ?op=action&name=<action>&sessionId=<id>` with a JSON body | `200` action envelope (§5) |
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 | wrong method | `405` |
 | invalid JSON body | `400` |
 
-`name=queen-off` is accepted in read-only mode because it only touches host memory.
+`name=queen-on` and `name=queen-off` are accepted in read-only mode because they only
+touch host memory.
 
 ## 4. Snapshot
 
@@ -83,7 +84,8 @@ these top-level fields:
   "tasks": {},
   "stats": {},
   "events": [],
-  "writable": false
+  "writable": false,
+  "queen": { "active": true, "source": "auto", "repo": "/abs/repo" }
 }
 ```
 
@@ -91,8 +93,12 @@ these top-level fields:
 - `board`, `tasks`, `stats` — parsed JSON from the configured Hive binaries.
 - `events` — the newest 80 lines of `<cwd>/.hive/events.jsonl`, newest first.
 - `writable` — the plugin configuration (`false` by default).
+- `queen` — current host-memory queen mode for this Session: `active` is a boolean,
+  `source` is `"auto"` (snapshot auto-activation), `"manual"` (`init`, `queen-on`,
+  `/queen on`) or `null` (inactive), and `repo` repeats the resolved Session cwd.
+  The field is always present on a `200` snapshot.
 - An uninitialised repository returns the same shape with empty reads after only the
-  refs probe.
+  refs probe; `queen` may still be active there after an explicit activation.
 
 ## 5. Action envelope
 
@@ -101,6 +107,11 @@ these top-level fields:
 ```
 
 - A nonzero CLI exit maps to `ok:false` with the same envelope and the CLI's exit code.
+- Host-side failures (unknown action, invalid argument, unknown Session, missing queen
+  controller) use `code: 2` and start `stderr` with a stable `hive/<code>: ` prefix,
+  e.g. `hive/session-unknown: no live or stored Session "…"`,
+  `hive/unknown-action: …`, `hive/invalid-argument: …`. Queen actions therefore only
+  fail with `400` when the Session cannot be resolved.
 - In read-only mode a mutating action returns `403` with
   `{ ok:false, code:2, stdout:'', stderr:'read-only: hive-panel writable=false' }` and
   spawns nothing.
@@ -108,7 +119,7 @@ these top-level fields:
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry block renew mode learn recall verdict run
-commit doctor` plus the host-memory action `queen-off`.
+commit doctor` plus the host-memory actions `queen-on` and `queen-off`.
 
 For every action the host builds one fixed command template. Each argument field is
 validated (id, agent, ttl, sha, ref mode, integer ranges, string length, NUL) and every
@@ -146,17 +157,37 @@ cap and cancellation.
 
 ## 8. Queen mode
 
-- Trigger: a successful `init` action followed by the `refs/hive/v1` probe.
-- State: `Map<SessionId, roleText>` in host memory only — no custom Session event is
-  appended, so a Session log always stays resumable.
-- Injection: a system-prompt section `hive:queen` (order 520) that renders text only
-  for the queen Session and an empty string for every other Session, evaluated on each
-  prompt assembly. It does not enter the conversation history.
-- Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file"
-  label, capped at 4096 characters and marked `[truncated]` when cut; a built-in
-  fallback is labelled when the file is missing.
-- Exit: `/queen off` (calling Session only), `queen-off` action, `agent/disposed`,
-  or process restart (memory is not persisted: fail-safe).
+Queen mode is a per-Session, in-process switch. It never writes the repository and it
+never appends Session events.
+
+Activation:
+
+1. **Auto (default).** Before returning a `200` snapshot, the host probes
+   `refs/hive/v1` in the Session cwd. When the ref exists, `autoQueen` is not
+   `false`, and the Session was not explicitly closed, an inactive Session is marked
+   queen with `source: "auto"`. An already active Session is not rewritten.
+2. **`init` action.** A successful `init` followed by the `refs/hive/v1` probe marks
+   the Session with `source: "manual"`.
+3. **`queen-on` action / `/queen on`.** Explicit activation; re-reads the role file
+   and clears a previous explicit exit.
+
+Deactivation:
+
+- `/queen off` (calling Session only), `queen-off` action, or `agent/disposed`.
+- Exit is idempotent and explicit: the Session is remembered as suppressed, so snapshot
+  auto-activation does not turn it back on. `queen-on` / `/queen on` lifts it.
+- Process restart forgets both activation and suppression (fail-safe).
+
+Configuration: `autoQueen` on the plugin entry config, default `true`; when `false`
+snapshots never auto-activate and only `init` / `queen-on` / `/queen on` activate.
+
+Injection: a system-prompt section `hive:queen` (order 520) that renders text only for
+the marked Session and an empty string for every other Session, evaluated on each prompt
+assembly. It does not enter the conversation history.
+
+Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file" label
+naming the absolute source path, capped at 4096 characters and marked `[truncated]`
+when cut; a built-in fallback is labelled when the file is missing.
 
 ## 9. Security invariants
 
