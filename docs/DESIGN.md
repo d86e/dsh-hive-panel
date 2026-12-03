@@ -222,7 +222,7 @@ child_process 会绕过 Session sandbox mode、凭证擦除、超时/输出上�
 | --- | --- |
 | 快照 | `hive board --json`、`hive-tasks list --json`、`hive-tasks stats --json`、`hive roles list --json` |
 | 快照探针 | `git for-each-ref --format=%(refname) refs/hive/v1`、`git cat-file -p refs/hive/v1/mode` |
-| 动作 | `init add plan claim done fail retry block renew mode learn recall verdict run commit doctor roles-add` |
+| 动作 | `init add plan claim done fail retry block renew mode learn recall verdict run commit doctor roles-add roles-remove remove` |
 
 动作表沿用 `hive-panel/src/actions.js` 的 argv 构造；每个字段先校验（id/agent/ttl/sha/mode/整数范围/
 字符串长度/NUL），再作为独立 argv token 用单引号严格转义：
@@ -236,13 +236,20 @@ command = [bin, ...argv].map(quote).join(' ')
 不会变成 shell 语法。`bins`（hive/hive-tasks/hive-run/moc）只能来自受信 host 配置，必须是单个可执行
 token（PATH 名或绝对路径）。
 
-`roles-add` 是唯一新增的角色写动作：body `{ name, adapter?, model?, description? }` 映射为
+`roles-add` 是角色写动作：body `{ name, adapter?, model?, description? }` 映射为
 `hive roles add <name> [--adapter dsh|claude|codex] [--model M] [--description TEXT]`；`name` 必须匹配
 `^[a-z][a-z0-9-]{1,31}$`，`adapter` 只允许 `dsh|claude|codex`，`model` 只允许
 `[A-Za-z0-9._:-]{1,64}`，`description` 是可选自由文本（≤2000 字符；`""`/`null`/省略都等价于
 不传，因此不会生成空的 `--description` token；CLI 会把它写进 `.hive/roles/<name>.md` 的
 `## Contract` 段）。绝不发送 `--force`：已存在的角色由 CLI 以退出码 2 + stderr 返回，
 动作信封原样带回（`ok:false, code:2, stderr:"hive roles: role \"name\" already exists; …"`）。
+
+`roles-remove` 是与之配对的删除动作：body `{ name }`（同样 `^[a-z][a-z0-9-]{1,31}$`）映射为
+`hive roles rm <name>`，cwd 同为会话仓库，**不发** `--force`/`--keep-file`；成功返回 CLI 的
+`removed role … / kept .hive/roles/<name>.md` stdout，角色不存在时 CLI 退出 2 + stderr
+（`role "<name>" not found …`）原样进动作信封。host 不预检在飞任务/限额：`hive roles rm` 本身
+不检查卡片，登记表删除后卡片仍保留 `role` 字段，`.hive/limits.json` 里的旧 key 不会被本动作清理；
+新角色列表在下一次 snapshot `roles.list` 轮询中消失。该动作需要 `writable: true`。
 
 ### 5.4 权限与审计（明确取舍）
 
@@ -336,14 +343,15 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 24 checks passed
+# 26 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
 Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、冷会话 cwd、未知 op/会话 400、
 只读语义、动作参数校验与 argv 转义、失败信封、无 `ctx.shell` 拒绝挂载、女王激活/隔离/退出/截断，
 以及 snapshot 自动激活、显式关闭后的抑制、`queen-off` 幂等、`autoQueen=false` 与手动 `queen-on`、
-`roles` 快照（角色列表 + 持久限额）、`roles-add` 的参数校验/argv/仓库 cwd、重复角色的 CLI stderr 透传。
+`roles` 快照（角色列表 + 持久限额）、`roles-add`（含 description）的参数校验/argv/仓库 cwd、
+重复角色的 CLI stderr 透传、`roles-remove` 的 argv/非法名/只读 403/CLI 失败透传，以及 `remove` 的卡片 id 校验。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 

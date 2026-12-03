@@ -135,7 +135,8 @@ these top-level fields:
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry block renew mode learn recall verdict run
-commit doctor roles-add remove` plus the host-memory actions `queen-on` and `queen-off`.
+commit doctor roles-add roles-remove remove` plus the host-memory actions `queen-on`
+and `queen-off`.
 
 ### 6.1 `roles-add`
 
@@ -187,6 +188,33 @@ hive-tasks (`bin: 'hive'`, argv `['tasks', 'rm', <id>]`), through the same shell
 - Success: `200 { ok:true, code:0, stdout:"<id>  deleted  [<state>]  <title>\n", stderr:"" }`.
   The card disappears from the next snapshot poll. Mutating action: requires
   `writable: true`, otherwise `403` read-only.
+
+### 6.3 `roles-remove`
+
+`POST ?op=action&name=roles-remove&sessionId=<id>` with JSON body:
+
+```json
+{ "name": "reviewer" }
+```
+
+Maps to `hive roles rm <name>` in the Session cwd through the shell seam (argv tokens,
+single-quoted). It drops the role from `.hive/roles.yaml`; the CLI keeps the contract
+file `.hive/roles/<name>.md` and says so on stdout.
+
+- `name` (required) — `^[a-z][a-z0-9-]{1,31}$` (2–32 chars); anything else is a
+  `400 hive/invalid-argument` before execution.
+- Neither `--force` nor `--keep-file` is ever sent, so the CLI owns every decision.
+  A missing role is a normal CLI refusal: exit `2` with
+  `hive roles: role "<name>" not found in .hive/roles.yaml` on stderr, returned
+  unchanged as `{ ok:false, code:2, stdout:"", stderr:<that text> }`.
+- The host does not pre-check in-flight work or limits: `hive roles rm` itself does not
+  inspect cards, so deletion succeeds while cards still name the role (they keep their
+  `role` field; the supervisor simply has no definition/limit entry for it). A stale
+  `<role>` key can remain in `.hive/limits.json`; this action does not edit that file.
+- Success: `200 { ok:true, code:0, stdout:"removed role <name> from .hive/roles.yaml\n
+  kept .hive/roles/<name>.md (pass --keep-file to silence)\n", stderr:"" }`.
+  The role disappears from snapshot `roles.list` on the next poll. Mutating action:
+  requires `writable: true`, otherwise `403` read-only.
 
 For every action the host builds one fixed command template. Each argument field is
 validated (id, agent, ttl, sha, ref mode, integer ranges, string length, NUL) and every

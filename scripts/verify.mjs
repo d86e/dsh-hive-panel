@@ -151,8 +151,8 @@ const host = await import(pathToFileURL(files.host).href + '?verify=' + Date.now
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
-assert.equal(host.ACTION_NAMES.length, 18)
-for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'remove']) {
+assert.equal(host.ACTION_NAMES.length, 19)
+for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 ok('host half has no proxy code; exports the native route + action allowlist')
@@ -390,8 +390,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(catalog.body.actions.includes('queen-on'))
   assert.ok(catalog.body.actions.includes('queen-off'))
   assert.ok(catalog.body.actions.includes('roles-add'))
+  assert.ok(catalog.body.actions.includes('roles-remove'))
   assert.ok(catalog.body.actions.includes('remove'))
-  assert.equal(catalog.body.actions.length, 20)
+  assert.equal(catalog.body.actions.length, 21)
   const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
   assert.equal(unknown.status, 400)
   assert.equal(unknown.body.error.code, 'hive/unknown-op')
@@ -600,6 +601,63 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(denied.body, { ok: false, code: 2, stdout: '', stderr: 'read-only: hive-panel writable=false' })
   assert.equal(readonly.executions.length, 0)
   ok('remove sends hive tasks rm through the router, validates the card id and passes stderr through')
+}
+
+// ── 10e. roles-remove action ───────────────────────────────────────────────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'roles'") && spec.command.includes("'rm'")) {
+        if (spec.command.includes("'ghost'")) {
+          return { exitCode: 2, stderr: 'hive roles: role "ghost" not found in .hive/roles.yaml\n' }
+        }
+        return { exitCode: 0, stdout: 'removed role reviewer from .hive/roles.yaml\nkept .hive/roles/reviewer.md (pass --keep-file to silence)\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const removed = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-remove', sessionId: 's-live' }, body: { name: 'reviewer' } })
+  assert.equal(removed.status, 200)
+  assert.deepEqual(removed.body, {
+    ok: true,
+    code: 0,
+    stdout: 'removed role reviewer from .hive/roles.yaml\nkept .hive/roles/reviewer.md (pass --keep-file to silence)\n',
+    stderr: '',
+  })
+  const execution = shim.executions.at(-1)
+  assert.equal(execution.command, "'hive' 'roles' 'rm' 'reviewer'", 'roles-remove must call hive roles rm')
+  assert.equal(execution.command.includes('--force'), false, 'roles-remove must never send --force')
+  assert.equal(execution.command.includes('--keep-file'), false, 'roles-remove must never send --keep-file')
+  assert.equal(execution.workdir, repo, 'roles-remove must run in the Session repository')
+  assert.deepEqual(execution.sandboxPolicy, { mode: 'workspace-write', workspaceRoot: repo, sessionId: 's-live' })
+  assert.equal(host.commandForAction('roles-remove', { name: 'reviewer' }), "'hive' 'roles' 'rm' 'reviewer'")
+
+  const before = shim.executions.length
+  for (const body of [{}, { name: 'Reviewer' }, { name: 'a' }, { name: 'x; rm -rf /' }, { name: 'a'.repeat(33) }]) {
+    const rejected = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-remove', sessionId: 's-live' }, body })
+    assert.equal(rejected.status, 400, 'roles-remove must reject ' + JSON.stringify(body))
+    assert.equal(rejected.body.ok, false)
+    assert.equal(rejected.body.code, 2)
+    assert.match(rejected.body.stderr, /^hive\/invalid-argument: /)
+  }
+  assert.equal(shim.executions.length, before, 'a rejected roles-remove must not spawn anything')
+
+  // A missing role is a normal CLI refusal: exit 2 + stderr pass through unchanged.
+  const missing = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-remove', sessionId: 's-live' }, body: { name: 'ghost' } })
+  assert.equal(missing.status, 400)
+  assert.deepEqual(missing.body, { ok: false, code: 2, stdout: '', stderr: 'hive roles: role "ghost" not found in .hive/roles.yaml\n' })
+
+  const readonly = createCtx({ live, cwdOf })
+  host.apply(readonly.ctx, {})
+  const denied = await call(readonly.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'roles-remove', sessionId: 's-live' }, body: { name: 'reviewer' } })
+  assert.equal(denied.status, 403)
+  assert.deepEqual(denied.body, { ok: false, code: 2, stdout: '', stderr: 'read-only: hive-panel writable=false' })
+  assert.equal(readonly.executions.length, 0)
+  ok('roles-remove sends hive roles rm, rejects bad names, requires writable and passes CLI stderr through')
 }
 
 // ── 11. fail loud without ctx.shell ─────────────────────────────────────────
