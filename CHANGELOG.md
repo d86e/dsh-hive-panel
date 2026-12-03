@@ -1,3 +1,13 @@
+## [0.1.6] - 2026-12-04
+
+### Changed
+
+- Settings open as two independent tabs, "Concurrency" (并发上限) and "Add role"
+  (新增角色), each with its own bottom-right actions; the forms stay right-aligned on
+  narrow screens.
+- Modal backdrops are transparent so the board stays visible behind card and task
+  dialogs; browser bundle rebuilt.
+
 ## [0.1.5] - 2026-12-04
 
 ### Added
