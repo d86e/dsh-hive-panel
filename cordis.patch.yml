@@ -1,0 +1,11 @@
+# Bundle patch for dsh-hive-panel.
+# The profile declares this package in dsh.profile.bundles; that applies this
+# patch and inserts the host plugin entry. The client half is discovered from
+# package.json dsh.client and loaded by dsh-client-modules in the browser.
+- insert:
+    - id: hive-panel
+      name: "dsh-hive-panel"
+      # The default is also hard-coded in lib/index.js; override this config in
+      # the profile patch (by entry id) to point at another hive-panel.
+      config:
+        upstream: "http://127.0.0.1:7717"

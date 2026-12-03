@@ -1,0 +1,18 @@
+/*
+ * DSH theme bridge.
+ *
+ * The harness declares --dsw-alias-* on <body>, not on :root, so the mapping
+ * must live on the panel element: a var() read at :root would find nothing and
+ * keep the dark fallback forever. On a standalone page none of the tokens
+ * exist and every line falls back to the panel's own palette.
+ */
+.hive {
+  --hive-bg: var(--dsw-alias-bg-base, #0b0f17);
+  --hive-fg: var(--dsw-alias-label-primary, #e6edf3);
+  --hive-line: var(--dsw-alias-border-l1, #232b38);
+  --hive-accent: var(--dsw-alias-brand-primary, #58c4dc);
+  --hive-ok: var(--dsw-alias-state-success-primary, #7ee787);
+  --hive-warn: var(--dsw-alias-state-warning-primary, #f0b429);
+  --hive-danger: var(--dsw-alias-state-error-primary, #ff7b72);
+  --hive-info: var(--dsw-alias-brand-primary, #79c0ff);
+}
