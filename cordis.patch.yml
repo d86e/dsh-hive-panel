@@ -2,10 +2,20 @@
 # The profile declares this package in dsh.profile.bundles; that applies this
 # patch and inserts the host plugin entry. The client half is discovered from
 # package.json dsh.client and loaded by dsh-client-modules in the browser.
+#
+# The host half no longer proxies to a separate hive-panel service: it registers
+# one same-origin Connection Fetch route (`/api/hive`) and runs the allowlisted
+# Hive CLIs through DSH's shell seam in the calling Session's cwd.
 - insert:
     - id: hive-panel
       name: "dsh-hive-panel"
-      # The default is also hard-coded in lib/index.js; override this config in
-      # the profile patch (by entry id) to point at another hive-panel.
       config:
-        upstream: "http://127.0.0.1:7717"
+        # Mutating actions (init/add/claim/done/...) stay disabled by default.
+        writable: false
+        # Trusted host-side executables. Omit to use PATH names; absolute paths
+        # are useful when hive/hive-tasks are not installed on the DSH PATH.
+        # bins:
+        #   hive: "/Users/admin/Codes/hive-consensus/bin/hive.js"
+        #   tasks: "/Users/admin/Codes/hive-tasks/bin/hive-tasks.js"
+        #   run: "/Users/admin/Codes/hive-runner/bin/hive-run.js"
+        #   moc: "moc"

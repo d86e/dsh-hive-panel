@@ -1,10 +1,15 @@
 /**
  * Inline the shared board renderer into the browser bundle.
  *
- * hive-panel/public/panel.js is the one renderer: the standalone page mounts it
- * directly, and this bundle mounts the same file inside the right-Sidebar tab.
- * The copies in src/ are refreshed by scripts/sync-renderer.mjs so the build is
- * reproducible without reaching outside the package.
+ * src/panel.js is the one renderer: the standalone hive-panel page mounts it
+ * directly, and this bundle mounts the same file inside the DSH Conversation
+ * view slot. The build injects the same-origin transport URLs:
+ *
+ *   snapshotUrl: /api/hive?op=snapshot&sessionId=<id>
+ *   actionsUrl:  /api/hive?op=action&name={name}&sessionId=<id>
+ *
+ * The renderer substitutes {name} with the validated action name, so no shell
+ * or URL string is ever composed by the browser.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +22,7 @@ const renderer = read("src/panel.js").replace(/^export /gm, "");
 const css = read("src/panel.css") + "\n" + read("src/theme.css");
 
 const moduleCode = [
-  "    /* ---- inlined from hive-panel/public/panel.js ---- */",
+  "    /* ---- inlined from src/panel.js ---- */",
   "    var HIVE_PANEL = (function () {",
   renderer,
   "      return { mount: mount, renderModel: renderModel, messages: messages }",
@@ -33,18 +38,24 @@ const moduleCode = [
   "    }",
   "    function HivePanelMount(props) {",
   "      var params = props || {}",
+  "      // The conversation.view slot inject() hands us the Session id; the",
+  "      // standard session prop is a fallback so a slot change cannot lose it.",
+  "      var sessionId = typeof params.hiveSessionId === 'string' && params.hiveSessionId !== ''",
+  "        ? params.hiveSessionId",
+  "        : (typeof params.sessionId === 'string' ? params.sessionId : '')",
+  "      var suffix = sessionId === '' ? '' : '&sessionId=' + encodeURIComponent(sessionId)",
   "      var ref = React.useRef(null)",
   "      React.useEffect(function () {",
   "        ensureHivePanelCss()",
   "        var instance = HIVE_PANEL.mount(ref.current, {",
-  "          snapshotUrl: HIVE_API_PREFIX + '/snapshot',",
-  "          actionsUrl: HIVE_API_PREFIX + '/actions',",
+  "          snapshotUrl: HIVE_API_PREFIX + '?op=snapshot' + suffix,",
+  "          actionsUrl: HIVE_API_PREFIX + '?op=action&name={name}' + suffix,",
   "          onError: function (error) { console.warn('[hive-panel]', error) },",
   "          t: params.hiveTranslate,",
   "          subscribeLocale: params.hiveLocaleSubscribe,",
   "        })",
   "        return function () { instance.destroy() }",
-  "      }, [])",
+  "      }, [sessionId])",
   "      return React.createElement('div', { ref: ref, style: { height: '100%', minHeight: '240px', overflow: 'auto' } })",
   "    }",
   "    /* ---- end of inlined renderer ---- */",

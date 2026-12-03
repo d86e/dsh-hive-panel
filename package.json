@@ -2,7 +2,7 @@
   "name": "dsh-hive-panel",
   "version": "0.1.0",
   "type": "module",
-  "description": "Third-party DSH Web panel for the Hive board: a host-side same-origin proxy plus a right-Sidebar client tab.",
+  "description": "Third-party DSH Web panel for the Hive board: a same-origin Connection Fetch route executed through DSH's shell seam, a Conversation View tab, and per-Session queen activation.",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -40,6 +40,6 @@
   },
   "scripts": {
     "verify": "node scripts/verify.mjs",
-    "check": "node --check lib/index.js && node --check lib/client.js && node scripts/verify.mjs"
+    "check": "node --check lib/index.js && node --check lib/queen.js && node --check lib/client.js && node scripts/verify.mjs"
   }
 }

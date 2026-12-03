@@ -2204,7 +2204,12 @@ export function mount(root, options = {}) {
 
   async function requestAction(name, body) {
     if (!fetchImpl) return { ok: false, error: new Error("hive: fetch is not available") };
-    const url = actionsUrl + "/" + encodeURIComponent(name);
+    // The DSH host half advertises actionsUrl as
+    // "/api/hive?op=action&name={name}&sessionId=..."; the standalone page keeps
+    // the historical "/api/actions/<name>" shape.
+    const url = actionsUrl.indexOf("{name}") >= 0
+      ? actionsUrl.replace("{name}", encodeURIComponent(name))
+      : actionsUrl + "/" + encodeURIComponent(name);
     let response;
     try {
       response = await fetchImpl(url, {

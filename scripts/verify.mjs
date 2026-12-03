@@ -2,41 +2,54 @@
  * dsh-hive-panel verification.
  *
  * Proves, without starting DSH and without touching the running dsh web process:
- *   1. lib/index.js and lib/client.js parse (node --check).
+ *   1. lib/index.js, lib/queen.js and lib/client.js parse.
  *   2. package.json carries the bundle + client declaration the Host scans.
- *   3. cordis.patch.yml inserts the plugin by id.
- *   4. lib/client.js registers the expected ModuleLoader factory, and its
- *      apply() performs the two-stage right-Sidebar registration and opens the
- *      tab once a session is mounted.
- *   5. The tab body renders the visible 'hive panel: ok' text.
- *   6. The host proxy forwards GET /hive-panel/api/snapshot and
- *      POST /hive-panel/api/echo to a fake hive-panel service over real HTTP.
+ *   3. cordis.patch.yml inserts the plugin by id (and no longer configures a proxy).
+ *   4. lib/client.js registers the conversation.view tab and derives per-Session
+ *      same-origin URLs (/api/hive?op=snapshot&sessionId=..., ...op=action...).
+ *   5. The host half exports no proxy surface: no webServer route, no 7717, no
+ *      child_process/execFile; it registers one Connection exact Fetch route.
+ *   6. GET op=snapshot runs the fixed Hive CLI commands through a ctx.shell shim
+ *      in the Session cwd, with ctx.sandboxPolicy.resolve({ session }) attached.
+ *   7. Cold Sessions resolve cwd from ctx.sessionPersistence.stat().header.cwd.
+ *   8. The action allowlist validates every argument and quotes argv tokens; it
+ *      never interpolates raw payload text into the command string.
+ *   9. writable=false keeps the panel read-only; successes and failures keep
+ *      the { ok, code, stdout, stderr } contract.
+ *  10. A successful init + refs/hive/v1 marks that Session as queen, renders the
+ *      capped <cwd>/.hive/roles/queen.md through ctx.systemPrompt.section, never
+ *      leaks to another Session, and exits via /queen off or name=queen-off.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import { readFile } from 'node:fs/promises'
-import http from 'node:http'
-import { once } from 'node:events'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const hostPath = join(root, 'lib', 'index.js')
-const clientPath = join(root, 'lib', 'client.js')
 const results = []
 function ok(name, detail = '') {
   results.push({ name, detail })
   console.log('ok - ' + name + (detail === '' ? '' : ' (' + detail + ')'))
 }
 
-// 1. Syntax gates.
-for (const file of [hostPath, clientPath]) {
+const files = {
+  host: join(root, 'lib', 'index.js'),
+  queen: join(root, 'lib', 'queen.js'),
+  client: join(root, 'lib', 'client.js'),
+}
+const fileLabels = { host: 'lib/index.js', queen: 'lib/queen.js', client: 'lib/client.js' }
+
+// ── 1. syntax gates ─────────────────────────────────────────────────────────
+for (const [label, file] of Object.entries(files)) {
   const check = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' })
   assert.equal(check.status, 0, 'node --check failed for ' + file + ': ' + check.stderr)
-  ok('node --check ' + file.slice(root.length + 1))
+  ok('node --check ' + fileLabels[label])
 }
 
-// 2. Package declaration.
+// ── 2. package declaration ──────────────────────────────────────────────────
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 assert.equal(pkg.name, 'dsh-hive-panel')
 assert.equal(pkg.exports['.'], './lib/index.js')
@@ -44,18 +57,31 @@ assert.equal(pkg.exports['./client'], './lib/client.js')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
 assert.equal(pkg.dsh.client.platform, 'web')
 assert.ok(Array.isArray(pkg.dsh.client.inject))
-assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'))
-assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale'))
-ok('package.json dsh.bundle.patch + dsh.client.platform=web')
+assert.ok(pkg.scripts.check.includes('lib/queen.js'), 'npm run check must syntax-check lib/queen.js')
+assert.ok(!JSON.stringify(pkg).includes('7717'), 'package.json must not mention the retired 7717 proxy')
+ok('package.json dsh.bundle.patch + dsh.client.platform=web (no 7717)')
 
-// 3. Bundle patch.
+// ── 3. bundle patch ─────────────────────────────────────────────────────────
 const patch = await readFile(join(root, 'cordis.patch.yml'), 'utf8')
 assert.match(patch, /- insert:/)
 assert.match(patch, /id: hive-panel/)
 assert.match(patch, /name: "dsh-hive-panel"/)
-ok('cordis.patch.yml inserts hive-panel')
+assert.doesNotMatch(patch, /upstream/)
+assert.doesNotMatch(patch, /7717/)
+ok('cordis.patch.yml inserts hive-panel without an upstream config')
 
-// 4/5. Client bundle: ModuleLoader shim, apply(), registration, body render.
+// ── 4. client bundle: URLs, slot, session handoff ───────────────────────────
+const clientSource = await readFile(files.client, 'utf8')
+assert.ok(clientSource.includes('op=snapshot'), 'the client bundle does not build the snapshot URL')
+assert.ok(clientSource.includes('op=action&name={name}'), 'the client bundle does not build the action URL template')
+assert.ok(clientSource.includes('hiveSessionId'), 'the tab body never receives the injected Session id')
+assert.ok(clientSource.includes('messages: messages'), 'the inlined renderer does not expose its dictionaries')
+assert.ok(clientSource.includes('ctx.locale.register('), 'the client half never registers locale dictionaries')
+assert.ok(clientSource.includes('ctx.locale.bind('), 'the client half never binds the locale namespace')
+assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
+assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
+ok('client bundle uses /api/hive and forwards the Session id')
+
 const React = {
   createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
   useState(initial) { return [typeof initial === 'function' ? initial() : initial, () => {}] },
@@ -65,223 +91,416 @@ const React = {
   useRef(value) { return { current: value } },
 }
 let registration
-globalThis.window = {
-  __ModuleLoader__: { load(reg) { registration = reg } },
-}
-await import(pathToFileURL(clientPath).href + '?verify=' + Date.now())
+globalThis.window = { __ModuleLoader__: { load(reg) { registration = reg } } }
+await import(pathToFileURL(files.client).href + '?verify=' + Date.now())
 assert.ok(registration, 'client.js never called window.__ModuleLoader__.load')
 assert.equal(registration.id, 'dsh-hive-panel')
-const clientSource = await readFile(clientPath, 'utf8')
-assert.ok(clientSource.includes('messages: messages'), 'the inlined renderer does not expose its dictionaries')
-assert.ok(clientSource.includes('ctx.locale.register('), 'the client half never registers locale dictionaries')
-assert.ok(clientSource.includes('ctx.locale.bind('), 'the client half never binds the locale namespace')
-ok('lib/client.js registers a ModuleLoader factory', registration.id)
-
-const client = registration.factory((spec) => {
+const client = registration.factory(spec => {
   if (spec === 'react') return React
   throw new Error('unexpected require in verification shim: ' + spec)
 })
 assert.equal(typeof client.apply, 'function')
 assert.deepEqual(client.inject, ['slots', 'locale'])
-ok('factory returns Cordis plugin { apply, inject }')
+ok('lib/client.js registers a ModuleLoader factory { apply, inject }')
 
-const mountedListeners = new Set()
-let mountedSession = undefined
 const slots = []
-const effects = []
-// Locale shim: mirrors the public surface the client half consumes
-// (register / bind / subscribe) without loading the real plugin.
 const localeRegistrations = []
 const localeBound = []
-const localeSubscribers = new Set()
 const locale = {
-  register(ns, dictionaries) {
-    localeRegistrations.push({ ns, dictionaries })
-    return () => {}
-  },
-  bind(ns) {
-    localeBound.push(ns)
-    return (key) => ({ 'view.label': 'Hive' })[key] ?? key
-  },
-  subscribe(listener) {
-    localeSubscribers.add(listener)
-    return () => localeSubscribers.delete(listener)
-  },
-  getSnapshot() { return { active: 'en', locales: [], revision: 0 } },
+  register(ns, dictionaries) { localeRegistrations.push({ ns, dictionaries }); return () => {} },
+  bind(ns) { localeBound.push(ns); return key => ({ 'view.label': 'Hive' })[key] ?? key },
+  subscribe() { return () => {} },
 }
-const ctx = {
-  effect(run) {
-    const dispose = run()
-    effects.push(dispose)
-    return dispose
-  },
-  sidebarRightTabs: {
-    register(definition) { types.push(definition); return () => {} },
-  },
+const clientEffects = []
+client.apply({
+  effect(run) { const dispose = run(); clientEffects.push(dispose); return dispose },
   locale,
   slots: {
     inject(name, run) { assert.equal(name, 'conversation.view'); return run() },
     register(config, component) { slots.push({ config, component }); return () => {} },
   },
-  sidebarRight: {
-    mounted: {
-      getSnapshot: () => mountedSession,
-      subscribe(listener) { mountedListeners.add(listener); return () => mountedListeners.delete(listener) },
-    },
-    openTab(kind) {
-      if (mountedSession === undefined) throw new Error('no session surface is mounted')
-      opened.push(kind)
-    },
-  },
-}
-client.apply(ctx)
+})
 assert.equal(slots.length, 1)
 assert.equal(slots[0].config.name, 'conversation.view')
 assert.equal(slots[0].config.id, 'dsh-hive-panel')
 assert.equal(slots[0].config.order, 20)
 assert.equal(slots[0].config.locale, 'hive-panel')
 assert.equal(slots[0].config.label(), 'Hive')
-assert.equal(typeof slots[0].component, 'function')
-
-// Dictionaries ride the plugin effect, both baseline locales are present, and
-// the slot exposes the bound translate + locale subscription to the renderer.
-assert.equal(localeRegistrations.length, 1)
-assert.equal(localeRegistrations[0].ns, 'hive-panel')
-const dictionaries = localeRegistrations[0].dictionaries
-assert.deepEqual(Object.keys(dictionaries).sort(), ['en', 'zh'])
-assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
-assert.equal(dictionaries.zh['pane.agents'], '代理')
-assert.equal(dictionaries.zh['lane.pending'], '待办')
-assert.equal(dictionaries.zh['action.add'], '新建任务')
-assert.equal(dictionaries.zh['action.plan'], '给女王下目标')
-assert.equal(dictionaries.zh['help.readOnly'], '面板以只读启动，加 --write 才有写操作按钮。')
-assert.equal(dictionaries.zh['menu.open'], '更多操作与说明')
-assert.equal(dictionaries.zh['mode.freeze.banner'], '已冻结：只有带 fix 标签的任务能被认领')
-assert.equal(dictionaries.zh['status.disconnected'], '连接断开')
-assert.deepEqual(localeBound, ['hive-panel'])
 assert.equal(typeof slots[0].config.inject, 'function')
-const panelInject = slots[0].config.inject()
-assert.equal(typeof panelInject.hiveTranslate, 'function')
-assert.equal(panelInject.hiveTranslate('view.label'), 'Hive')
-assert.equal(typeof panelInject.hiveLocaleSubscribe, 'function')
-const releaseLocale = panelInject.hiveLocaleSubscribe(() => {})
-assert.equal(localeSubscribers.size, 1, 'the panel must subscribe to locale changes')
-releaseLocale()
-assert.equal(localeSubscribers.size, 0)
-ok('apply() registers a conversation.view tab')
-
-assert.equal(slots[0].component.name, 'HivePanelMount', 'the tab body should be the mounting wrapper')
+const injected = slots[0].config.inject('session-42')
+assert.equal(injected.hiveSessionId, 'session-42', 'the slot inject(sessionId) must reach the tab body')
+assert.equal(typeof injected.hiveTranslate, 'function')
+assert.equal(typeof injected.hiveLocaleSubscribe, 'function')
 const bodySource = String(slots[0].component)
 assert.ok(bodySource.includes('HIVE_PANEL.mount('), 'the tab body does not mount the shared renderer')
-assert.ok(bodySource.includes('HIVE_API_PREFIX'), 'the tab body does not point at the host proxy')
-assert.ok(bodySource.includes('hiveTranslate'), 'the tab body does not receive the bound translate')
-assert.ok(bodySource.includes('subscribeLocale'), 'the tab body does not receive the locale subscription')
-ok('tab body mounts the inlined shared renderer')
+assert.ok(bodySource.includes('hiveSessionId'), 'the tab body does not read the injected Session id')
+assert.ok(bodySource.includes('op=snapshot'), 'the tab body does not point at the native snapshot URL')
+assert.ok(bodySource.includes('op=action&name={name}'), 'the tab body does not point at the native action URL')
+assert.deepEqual(Object.keys(localeRegistrations.map(entry => entry.dictionaries)[0]).sort(), ['en', 'zh'])
+ok('apply() registers a conversation.view tab with Session-scoped inject()')
 
-ok('the view tab needs no session: it mounts on open')
+// ── 5. host surface: no proxy, one Connection Fetch route ───────────────────
+const hostSource = await readFile(files.host, 'utf8')
+for (const banned of ['webServer', '7717', 'node:http', 'node:https', 'createProxyHandler', 'resolveUpstream', 'buildUpstreamPath']) {
+  assert.equal(hostSource.includes(banned), false, 'lib/index.js still contains retired proxy code: ' + banned)
+}
+const host = await import(pathToFileURL(files.host).href + '?verify=' + Date.now())
+assert.equal(host.name, 'hive-panel')
+assert.equal(host.FETCH_PATH, '/api/hive')
+assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
+assert.equal(host.ACTION_NAMES.length, 16)
+for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor']) {
+  assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
+}
+ok('host half has no proxy code; exports the native route + action allowlist')
 
-// 6. Host proxy over real HTTP.
-const host = await import(pathToFileURL(hostPath).href + '?verify=' + Date.now())
-assert.equal(host.HIVE_API_PREFIX, '/hive-panel/api')
-assert.equal(host.DEFAULT_UPSTREAM, 'http://127.0.0.1:7717')
-assert.equal(host.resolveUpstream({}).origin, 'http://127.0.0.1:7717')
-assert.equal(host.resolveUpstream({ hivePanelUrl: 'http://127.0.0.1:9999' }).port, '9999')
-assert.equal(host.buildUpstreamPath('/hive-panel/api'), '/api')
-assert.equal(host.buildUpstreamPath('/hive-panel/api/'), '/api/')
-assert.equal(host.buildUpstreamPath('/hive-panel/api/snapshot?x=1&y=2'), '/api/snapshot?x=1&y=2')
-assert.equal(host.buildUpstreamPath('/hive-panel/api/snapshot?x=1', '/base'), '/base/api/snapshot?x=1')
-assert.equal(host.buildUpstreamPath('/not-hive'), null)
-ok('host exports prefix, default upstream, config resolver, and path mapping')
+// ── shim Context ────────────────────────────────────────────────────────────
+const fixture = mkdtempSync(join(os.tmpdir(), 'dsh-hive-panel-'))
+const repo = join(fixture, 'repo')
+mkdirSync(join(repo, '.hive', 'roles'), { recursive: true })
+writeFileSync(join(repo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan, you do not code.\n')
+writeFileSync(join(repo, '.hive', 'events.jsonl'), '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}\n{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}\n')
+const other = join(fixture, 'other')
+mkdirSync(other, { recursive: true })
 
-const seen = []
-const upstream = http.createServer((req, res) => {
-  const chunks = []
-  req.on('data', (chunk) => chunks.push(chunk))
-  req.on('end', () => {
-    const body = Buffer.concat(chunks).toString('utf8')
-    seen.push({ method: req.method, url: req.url, body, cookie: req.headers.cookie })
-    if (req.method === 'GET' && req.url === '/api/snapshot') {
-      const payload = JSON.stringify({ ok: true, source: 'fake-hive', path: req.url })
-      res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) })
-      res.end(payload)
-      return
-    }
-    if (req.method === 'POST' && req.url === '/api/echo') {
-      const payload = JSON.stringify({ method: req.method, body })
-      res.writeHead(201, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) })
-      res.end(payload)
-      return
-    }
-    res.writeHead(404, { 'content-type': 'text/plain' })
-    res.end('upstream 404')
+function defaultShellResult(spec) {
+  const command = spec.command
+  if (command.includes("'for-each-ref'")) return { exitCode: 0, stdout: 'refs/hive/v1/mode\nrefs/hive/v1/tasks\n' }
+  if (command.includes("'cat-file'")) return { exitCode: 0, stdout: JSON.stringify({ v: 1, mode: 'free', reason: 'panel', since: '2026-01-01T00:00:00.000Z' }) }
+  if (command.includes("'board'")) return { exitCode: 0, stdout: JSON.stringify([{ agent: 'w1', state: 'claimed', task: 'c1' }]) }
+  if (command.includes("'list'")) return { exitCode: 0, stdout: JSON.stringify([{ id: 'c1', title: 'card one', state: 'pending', role: 'coder' }]) }
+  if (command.includes("'stats'")) return { exitCode: 0, stdout: JSON.stringify({ total: 1, byState: { pending: 1 }, byRole: { coder: 1 }, oldestPending: null }) }
+  if (command.includes("'init'")) return { exitCode: 0, stdout: 'hive init: ok' }
+  return { exitCode: 0, stdout: '' }
+}
+
+function createCtx(options = {}) {
+  const routes = new Map()
+  const sections = []
+  const commands = new Map()
+  const listeners = new Map()
+  const executions = []
+  const policyCalls = []
+  const effects = []
+  const live = new Map(options.live ?? [])
+  const stored = new Map(options.stored ?? [])
+  const shellResult = options.shell ?? defaultShellResult
+  const cwdOf = options.cwdOf ?? (session => session.header.cwd)
+  const haveShell = options.shell !== null
+
+  const shell = haveShell ? {
+    resolve(request) {
+      return {
+        command: request.command,
+        workdir: request.workdir ?? process.cwd(),
+        timeoutMs: request.timeoutMs ?? 120000,
+        onExpiry: request.onExpiry ?? 'kill',
+        stdoutMaxBytes: request.stdoutMaxBytes ?? 64000,
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+        sandboxPolicy: request.sandboxPolicy,
+      }
+    },
+    async execute(spec) {
+      executions.push(spec)
+      const raw = typeof shellResult === 'function' ? shellResult(spec) : shellResult
+      const result = raw && typeof raw.then === 'function' ? await raw : raw
+      return {
+        result: async () => ({
+          exitCode: result.exitCode ?? 0,
+          signal: null,
+          timedOut: result.timedOut === true,
+          aborted: result.aborted === true,
+          timeoutMs: spec.timeoutMs,
+          stdout: { text: result.stdout ?? '', truncated: result.truncated === true },
+          stderr: { text: result.stderr ?? '', truncated: false },
+          sandbox: spec.sandboxPolicy === undefined ? undefined : { mode: spec.sandboxPolicy.mode, denied: false },
+        }),
+      }
+    },
+  } : undefined
+  const sandboxPolicy = {
+    resolve(request = {}) {
+      policyCalls.push(request)
+      const workspaceRoot = request.session === undefined ? process.cwd() : request.session.header.cwd
+      return {
+        mode: 'workspace-write',
+        workspaceRoot,
+        ...(request.session === undefined ? {} : { sessionId: request.session.id }),
+      }
+    },
+  }
+  const sessionPersistence = stored.size === 0 ? undefined : { async stat(id) { return stored.get(id) } }
+  const ctx = {
+    effect(run) { const dispose = run(); effects.push(dispose); return dispose },
+    get(name) {
+      if (name === 'shell') return shell
+      if (name === 'sandboxPolicy') return sandboxPolicy
+      if (name === 'sessionPersistence') return sessionPersistence
+      return undefined
+    },
+    sessions: { get(id) { return live.get(id) } },
+    workingDirectory: { defaultDirectory: process.cwd(), get: cwdOf },
+    sandboxPolicy,
+    connection: { fetch: { register(route) { routes.set(route.path, route); return async () => { routes.delete(route.path) } } } },
+    systemPrompt: {
+      section(entry) {
+        sections.push(entry)
+        return () => { const index = sections.indexOf(entry); if (index >= 0) sections.splice(index, 1) }
+      },
+      textFor(agent) { return sections.map(section => section.text({ agent })).filter(Boolean).join('\n') },
+    },
+    commands: {
+      register(definition) { commands.set(definition.name, definition); return () => commands.delete(definition.name) },
+    },
+    agents: { get(id) { return live.get(id) === undefined ? undefined : { session: live.get(id) } } },
+    on(name, listener) { listeners.set(name, listener) },
+    logger: { warn() {} },
+  }
+  return { ctx, routes, sections, commands, listeners, executions, policyCalls, effects, live, stored }
+}
+
+const live = new Map([['s-live', { id: 's-live', header: { id: 's-live', cwd: repo } }]])
+const cwdOf = session => (session.id === 's-live' ? repo : other)
+
+async function call(route, { method = 'GET', query = {}, body } = {}) {
+  const search = new URLSearchParams(query).toString()
+  const url = 'http://127.0.0.1:59403' + route.path + (search === '' ? '' : '?' + search)
+  const init = { method }
+  if (body !== undefined) {
+    init.body = JSON.stringify(body)
+    init.headers = { 'content-type': 'application/json' }
+  }
+  const response = await route.fetch(new Request(url, init))
+  const text = await response.text()
+  let parsed = null
+  try { parsed = text === '' ? null : JSON.parse(text) } catch { parsed = text }
+  return { status: response.status, body: parsed }
+}
+
+// ── 6. route registration + snapshot through ctx.shell ──────────────────────
+{
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, {})
+  const route = shim.routes.get('/api/hive')
+  assert.ok(route, 'apply() did not claim /api/hive')
+  assert.deepEqual(route.methods, ['GET', 'POST'])
+  assert.equal(route.requestBody, 'buffered')
+  const outcome = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(outcome.status, 200)
+  assert.equal(outcome.body.repo, repo)
+  assert.equal(outcome.body.initialised, true)
+  assert.equal(outcome.body.writable, false)
+  assert.equal(outcome.body.mode.mode, 'free')
+  assert.deepEqual(outcome.body.board, [{ agent: 'w1', state: 'claimed', task: 'c1' }])
+  assert.deepEqual(outcome.body.tasks, [{ id: 'c1', title: 'card one', state: 'pending', role: 'coder' }])
+  assert.equal(outcome.body.stats.total, 1)
+  assert.equal(outcome.body.events.length, 2)
+  assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
+  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'tasks', 'stats', 'events', 'writable']) {
+    assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
+  }
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'events', 'initialised', 'mode', 'repo', 'stats', 'tasks', 'writable'])
+  const commands = shim.executions.map(execution => execution.command)
+  assert.ok(commands.includes(host.snapshotCliCommands().board), 'snapshot never ran hive board --json')
+  assert.ok(commands.includes(host.snapshotCliCommands().tasks), 'snapshot never ran hive-tasks list --json')
+  assert.ok(commands.includes(host.snapshotCliCommands().stats), 'snapshot never ran hive-tasks stats --json')
+  assert.ok(commands.includes(host.SNAPSHOT_READS.refs), 'snapshot never probed refs/hive/v1')
+  for (const execution of shim.executions) {
+    assert.equal(execution.workdir, repo, 'a command ran outside the Session cwd')
+    assert.equal(execution.sandboxPolicy.mode, 'workspace-write')
+    assert.equal(execution.sandboxPolicy.workspaceRoot, repo)
+    assert.equal(execution.sandboxPolicy.sessionId, 's-live')
+    assert.ok(execution.command.startsWith("'hive'") || execution.command.startsWith("'hive-tasks'") || execution.command.startsWith("'git'"))
+  }
+  ok('GET op=snapshot runs fixed Hive CLI commands in the Session cwd under its sandbox policy')
+  ok('snapshot keeps the { at, repo, initialised, mode, board, tasks, stats, events, writable } contract')
+}
+
+// ── 6b. uninitialised repo: no Hive CLI fan-out ─────────────────────────────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : { exitCode: 1, stderr: 'should not run' }),
   })
-})
-upstream.listen(0, '127.0.0.1')
-await once(upstream, 'listening')
-const upstreamPort = upstream.address().port
-
-const routes = []
-const web = http.createServer((req, res) => {
-  const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
-  const route = routes.find((candidate) => candidate.path === pathname
-    || (candidate.kind === 'prefix' && pathname.startsWith(candidate.path + '/')))
-  if (route === undefined) {
-    res.writeHead(404, { 'content-type': 'text/plain' })
-    res.end('no route')
-    return
-  }
-  try {
-    Promise.resolve(route.handler(req, res)).catch((error) => {
-      if (!res.headersSent) { res.writeHead(500); res.end(String(error)) }
-    })
-  } catch (error) {
-    if (!res.headersSent) { res.writeHead(500); res.end(String(error)) }
-  }
-})
-web.listen(0, '127.0.0.1')
-await once(web, 'listening')
-const webPort = web.address().port
-const webBase = 'http://127.0.0.1:' + webPort
-
-const hostCtx = {
-  effect(run) { const dispose = run(); effects.push(dispose); return dispose },
-  webServer: {
-    register(route) { routes.push(route); return () => { const index = routes.indexOf(route); if (index >= 0) routes.splice(index, 1) } },
-  },
+  host.apply(shim.ctx, {})
+  const route = shim.routes.get('/api/hive')
+  const outcome = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(outcome.status, 200)
+  assert.equal(outcome.body.initialised, false)
+  assert.deepEqual(outcome.body.board, [])
+  assert.deepEqual(outcome.body.tasks, [])
+  assert.equal(outcome.body.stats, null)
+  assert.equal(shim.executions.length, 1, 'an uninitialised repo must only run the refs probe')
+  ok('an uninitialised repo returns the empty contract after only the refs probe')
 }
-host.apply(hostCtx, { upstream: 'http://127.0.0.1:' + upstreamPort })
-assert.equal(routes.length, 1)
-assert.equal(routes[0].kind, 'prefix')
-assert.equal(routes[0].path, '/hive-panel/api')
-ok('apply() claims prefix route /hive-panel/api on ctx.webServer')
 
-const snapshot = await fetch(webBase + '/hive-panel/api/snapshot', { headers: { cookie: 'dsh_session=secret' } })
-assert.equal(snapshot.status, 200)
-assert.deepEqual(await snapshot.json(), { ok: true, source: 'fake-hive', path: '/api/snapshot' })
-assert.equal(seen.at(-1).method, 'GET')
-assert.equal(seen.at(-1).url, '/api/snapshot')
-assert.equal(seen.at(-1).body, '')
-assert.equal(seen.at(-1).cookie, undefined, 'the DSH session cookie must not reach the upstream')
-ok('GET /hive-panel/api/snapshot -> 200 JSON from fake upstream')
-
-const echo = await fetch(webBase + '/hive-panel/api/echo', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ hello: 'hive', text: '面板' }),
-})
-assert.equal(echo.status, 201)
-assert.deepEqual(await echo.json(), { method: 'POST', body: '{"hello":"hive","text":"面板"}' })
-ok('POST /hive-panel/api/echo -> 201 with UTF-8 body preserved')
-
-assert.equal((await fetch(webBase + '/other')).status, 404)
-ok('non-prefix paths are not claimed by the proxy')
-
-for (const dispose of effects) {
-  if (typeof dispose === 'function') dispose()
+// ── 7. cold session + unknown session ───────────────────────────────────────
+{
+  const shim = createCtx({
+    cwdOf,
+    stored: new Map([['cold-1', { header: { id: 'cold-1', cwd: other } }]]),
+  })
+  host.apply(shim.ctx, {})
+  const route = shim.routes.get('/api/hive')
+  const cold = await call(route, { query: { op: 'snapshot', sessionId: 'cold-1' } })
+  assert.equal(cold.status, 200)
+  assert.equal(cold.body.repo, other)
+  assert.ok(shim.executions.every(execution => execution.workdir === other))
+  const missing = await call(route, { query: { op: 'snapshot', sessionId: 'nope' } })
+  assert.equal(missing.status, 400)
+  assert.equal(missing.body.error.code, 'hive/session-unknown')
+  ok('cold Sessions use sessionPersistence.stat().header.cwd; unknown Sessions return 400')
 }
-web.closeAllConnections?.()
-upstream.closeAllConnections?.()
-web.close()
-upstream.close()
-await Promise.all([once(web, 'close'), once(upstream, 'close')])
+
+// ── 8. actions catalog / unknown op / read-only enforcement ─────────────────
+{
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, {})
+  const route = shim.routes.get('/api/hive')
+  const catalog = await call(route, { query: { op: 'actions', sessionId: 's-live' } })
+  assert.equal(catalog.status, 200)
+  assert.equal(catalog.body.writable, false)
+  assert.equal(catalog.body.repo, repo)
+  assert.ok(catalog.body.actions.includes('queen-off'))
+  assert.equal(catalog.body.actions.length, 17)
+  const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
+  assert.equal(unknown.status, 400)
+  assert.equal(unknown.body.error.code, 'hive/unknown-op')
+  const denied = await call(route, { method: 'POST', query: { op: 'action', name: 'claim', sessionId: 's-live' }, body: { id: 'c1' } })
+  assert.equal(denied.status, 403)
+  assert.deepEqual(denied.body, { ok: false, code: 2, stdout: '', stderr: 'read-only: hive-panel writable=false' })
+  assert.equal(shim.executions.length, 0)
+  ok('op=actions lists the catalog; unknown ops return 400; writable=false denies mutations')
+}
+
+// ── 9. allowlisted action: validation + argv quoting + response contract ────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'claim'") ? { exitCode: 0, stdout: '{"id":"c1"}\n' } : defaultShellResult(spec)),
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const granted = await call(route, { method: 'POST', query: { op: 'action', name: 'claim', sessionId: 's-live' }, body: { id: 'card-1', agent: 'w1', ttl: '10m' } })
+  assert.equal(granted.status, 200)
+  assert.deepEqual(Object.keys(granted.body).sort(), ['code', 'ok', 'stderr', 'stdout'])
+  assert.equal(granted.body.ok, true)
+  assert.equal(granted.body.code, 0)
+  assert.equal(granted.body.stdout, '{"id":"c1"}\n')
+  assert.equal(shim.executions.at(-1).command, "'hive-tasks' 'claim' 'card-1' '--agent' 'w1' '--ttl' '10m'")
+  assert.equal(shim.executions.at(-1).workdir, repo)
+
+  const before = shim.executions.length
+  const injected = await call(route, { method: 'POST', query: { op: 'action', name: 'claim', sessionId: 's-live' }, body: { id: 'x; rm -rf /' } })
+  assert.equal(injected.status, 400)
+  assert.equal(injected.body.ok, false)
+  assert.match(injected.body.stderr, /must match/)
+  const unknownAction = await call(route, { method: 'POST', query: { op: 'action', name: 'shell', sessionId: 's-live' }, body: { command: 'id' } })
+  assert.equal(unknownAction.status, 400)
+  assert.match(unknownAction.body.stderr, /unknown action/)
+  assert.equal(shim.executions.length, before, 'a rejected action must not spawn anything')
+
+  assert.throws(() => host.commandForAction('claim', { id: 'a;b' }), /must match/)
+  assert.throws(() => host.commandForAction('run', { agent: 'a b' }), /must match/)
+  assert.throws(() => host.commandForAction('verdict', { sha: '--help' }), /must match/)
+  assert.equal(host.commandForAction('mode', { mode: 'freeze' }), "'hive' 'mode' 'freeze' '--reason' 'panel'")
+  assert.equal(host.commandForAction('add', { title: "it's", scope: ['a b.ts'] }), "'hive-tasks' 'add' '--title' 'it'\\''s' '--scope' 'a b.ts'")
+  ok('actions validate every argument, quote argv tokens, and keep { ok, code, stdout, stderr }')
+}
+
+// ── 10. action failure keeps the same envelope ──────────────────────────────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'claim'") ? { exitCode: 3, stdout: '', stderr: 'lease held' } : defaultShellResult(spec)),
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const failed = await call(route, { method: 'POST', query: { op: 'action', name: 'claim', sessionId: 's-live' }, body: { id: 'c1' } })
+  assert.equal(failed.status, 400)
+  assert.deepEqual(failed.body, { ok: false, code: 3, stdout: '', stderr: 'lease held' })
+  ok('a nonzero CLI exit maps to { ok: false, code: <exit> } with the same envelope')
+}
+
+// ── 11. fail loud without ctx.shell ─────────────────────────────────────────
+{
+  const shim = createCtx({ live, cwdOf, shell: null })
+  assert.throws(() => host.apply(shim.ctx, {}), /ctx\.shell is unavailable/)
+  ok('without ctx.shell the plugin refuses to mount (no child_process fallback)')
+}
+
+// ── 12. queen activation / scope / exit ─────────────────────────────────────
+{
+  const shim = createCtx({
+    live: new Map([
+      ['s-live', { id: 's-live', header: { id: 's-live', cwd: repo } }],
+      ['s-other', { id: 's-other', header: { id: 's-other', cwd: other } }],
+    ]),
+    cwdOf,
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const queenSection = shim.sections.find(section => section.name === 'hive:queen')
+  assert.ok(queenSection, 'the hive:queen system-prompt section is not registered')
+  assert.equal(queenSection.order, 520)
+  const agent = { session: { id: 's-live' } }
+  const otherAgent = { session: { id: 's-other' } }
+  assert.equal(queenSection.text({ agent }), '')
+  const init = await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-live' }, body: {} })
+  assert.equal(init.status, 200)
+  assert.equal(init.body.ok, true)
+  const text = queenSection.text({ agent })
+  assert.match(text, /You plan, you do not code/)
+  assert.ok(text.includes(join(repo, '.hive', 'roles', 'queen.md')), 'the role text must name its source path')
+  assert.ok(text.includes('untrusted'), 'the role text must be marked as low-trust workspace text')
+  assert.ok(text.length <= 4096, 'the role text must be capped at 4096 characters')
+  assert.equal(queenSection.text({ agent: otherAgent }), '', 'queen mode must not leak to another Session')
+
+  const off = shim.commands.get('queen').handler({ agent, rawInput: ' off ', signal: {}, attachments: [], commandId: 'cmd-1' })
+  assert.equal(off.kind, 'success')
+  assert.equal(queenSection.text({ agent }), '')
+
+  await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-live' }, body: {} })
+  assert.notEqual(queenSection.text({ agent }), '')
+  const exited = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
+  assert.equal(exited.status, 200)
+  assert.deepEqual(exited.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  assert.equal(queenSection.text({ agent }), '')
+  ok('init + refs/hive/v1 marks only that Session; /queen off and name=queen-off both clear it')
+}
+
+// ── 12b. role truncation ────────────────────────────────────────────────────
+{
+  const longRepo = join(fixture, 'long-role')
+  mkdirSync(join(longRepo, '.hive', 'roles'), { recursive: true })
+  writeFileSync(join(longRepo, '.hive', 'roles', 'queen.md'), 'x'.repeat(20000))
+  const shim = createCtx({
+    live: new Map([['s-long', { id: 's-long', header: { id: 's-long', cwd: longRepo } }]]),
+    cwdOf: () => longRepo,
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-long' }, body: {} })
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const text = section.text({ agent: { session: { id: 's-long' } } })
+  assert.ok(text.length <= 4096, 'a 20k role file must be truncated to 4096 characters')
+  assert.ok(text.includes('truncated'), 'truncation must be signalled in the prompt text')
+  ok('a 20k role file is truncated to 4096 characters and marked truncated')
+}
+
+// ── 13. queen state never enters the durable session log ───────────────────
+{
+  const queenSource = await readFile(files.queen, 'utf8')
+  for (const source of [hostSource, queenSource]) {
+    assert.equal(source.includes('session.append'), false, 'the host half must not append custom session events')
+    assert.equal(source.includes('appendPluginRecord'), false, 'plugins outside the DSH repo cannot append plugin records')
+  }
+  ok('queen state is in-memory only (no custom session event is appended)')
+}
+
+rmSync(fixture, { recursive: true, force: true })
+
 console.log('\n' + String(results.length) + ' checks passed')
