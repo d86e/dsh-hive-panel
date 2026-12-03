@@ -1,3 +1,26 @@
+## [0.2.2] - 2026-12-04
+
+### Added
+
+- The card drawer's "Last run" block reports merge-on-commit overlaps and the
+  worker's memory recall, synced from hive-panel 0.4.2: one "Also writing"
+  (同时写入) row lists the other agents that announced the same paths, and one
+  line reads the lessons summary ("Read N lessons" / 读取了 N 条经验, or
+  "No lessons to read" / 没有可读取的经验).
+- `lib/index.js` forwards a run record's `overlaps` and `lessons` verbatim when
+  present, so the inlined renderer can normalize them; a legacy record keeps its
+  exact previous snapshot shape.
+
+### Changed
+
+- The shared renderer and stylesheet are re-synced from hive-panel 0.4.2 and
+  `lib/client.js` is rebuilt.
+
+### Tests
+
+- `npm run check` passes (33 checks); the rebuilt client bundle carries both new
+  labels and the recall copy.
+
 ## [0.2.1] - 2026-12-04
 
 ### Fixed
