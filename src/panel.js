@@ -14,11 +14,14 @@ const QUEEN_DISMISS_KEY = "hive.queenNoticeDismissed";
 const DEFAULT_INTERVAL_MS = 3000;
 
 const CARD_ACTIONS = Object.freeze({
-  pending: Object.freeze(["claim"]),
-  claimed: Object.freeze(["done", "fail"]),
-  done: Object.freeze([]),
-  blocked: Object.freeze(["retry"]),
-  failed: Object.freeze(["retry"]),
+  // remove is available in every stored state; the drawer renders it as a
+  // danger button, disabled with an explanation while the card is claimed
+  // (the panel never sends --force, so the CLI would refuse).
+  pending: Object.freeze(["claim", "remove"]),
+  claimed: Object.freeze(["done", "fail", "remove"]),
+  done: Object.freeze(["remove"]),
+  blocked: Object.freeze(["retry", "remove"]),
+  failed: Object.freeze(["retry", "remove"]),
 });
 
 const ACTION_META = Object.freeze({
@@ -30,6 +33,7 @@ const ACTION_META = Object.freeze({
   done: { labelKey: "action.done", helpKey: "help.action.done" },
   fail: { labelKey: "action.fail", helpKey: "help.action.fail" },
   retry: { labelKey: "action.retry", helpKey: "help.action.retry" },
+  remove: { labelKey: "action.remove", helpKey: "help.action.remove" },
 });
 
 const MIN_PLAN_CARDS = 1;
@@ -100,6 +104,23 @@ const PANEL_STYLES = `.hive { position: relative; }
   min-width: 28px;
   padding-inline: 8px;
   font-weight: 700;
+}
+
+/* Destructive card action: the drawer's delete control. */
+.hive-btn-danger {
+  border-color: color-mix(in srgb, var(--hive-danger) 55%, var(--hive-line, #232b38));
+  background: color-mix(in srgb, var(--hive-danger) 12%, transparent);
+  color: color-mix(in srgb, var(--hive-danger) 88%, var(--hive-fg, #e6edf3));
+}
+
+.hive-btn-danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--hive-danger) 75%, var(--hive-line, #232b38));
+  background: color-mix(in srgb, var(--hive-danger) 22%, transparent);
+}
+
+.hive-btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .hive-overlay { position: absolute; inset: 0; z-index: 2147483000; }
@@ -1079,6 +1100,10 @@ const PANEL_STYLES = `.hive { position: relative; }
 
 .hive-settings-role-form { align-items: flex-end; }
 
+.hive-settings-role-description { width: 100%; }
+
+.hive-settings-role-description .hive-textarea { width: 100%; }
+
 .hive-settings-role-form .hive-field:first-child { flex: 1 1 200px; }
 
 .hive-settings-note {
@@ -1311,10 +1336,11 @@ export const messages = Object.freeze({
     "action.claim": "claim",
     "action.done": "done",
     "action.fail": "fail",
-    "action.freeze": "freeze",
+    "action.freeze": "Pause",
     "action.modeTitle": "Toggle board mode",
+    "action.remove": "Delete task",
     "action.retry": "retry",
-    "action.unfreeze": "unfreeze",
+    "action.unfreeze": "Resume",
     "pane.agents": "agents",
     "pane.board": "board",
     "pane.events": "events",
@@ -1333,7 +1359,7 @@ export const messages = Object.freeze({
     "mode.freeze": "freeze",
     "mode.free.help": "Free: anyone can claim tasks.",
     "mode.freeze.help": "Freeze: only tasks tagged fix can be claimed; use this while the pipeline is red.",
-    "mode.freeze.banner": "Frozen: only tasks tagged fix can be claimed.",
+    "mode.freeze.banner": "Paused: only tasks tagged fix can be claimed.",
     "mode.title": "mode:",
     "stats.cards": "tasks",
     "stats.oldest": "oldest",
@@ -1364,6 +1390,7 @@ export const messages = Object.freeze({
     "drawer.cardActions": "task actions",
     "drawer.noActions": "No actions for this state.",
     "drawer.readOnly": "Read-only: writable=false.",
+    "drawer.removeClaimed": "A claimed task must be released or reopened before it can be deleted.",
     "drawer.rawJson": "raw json",
     "events.empty": "No events yet.",
     "events.showAll": "Show all events",
@@ -1405,6 +1432,12 @@ export const messages = Object.freeze({
     "settings.roleName": "Role name",
     "settings.roleNameHint": "start with a lowercase letter; 2-32 characters; lowercase letters, digits and hyphens only",
     "settings.roleNameAria": "New role name",
+    "settings.roleNameExample": "e.g. reviewer",
+    "settings.roleDescription": "Responsibilities",
+    "settings.roleDescriptionAria": "Responsibilities for the new role (optional)",
+    "settings.roleDescriptionHint": "Written to .hive/roles/<name>.md; the agent reads it when it starts.",
+    "settings.roleDescriptionMax": "optional, up to 2000 characters",
+    "settings.descriptionTooLong": "Responsibilities must be at most 2000 characters.",
     "settings.adapter": "Adapter",
     "settings.adapterAria": "Adapter for the new role",
     "settings.model": "Model",
@@ -1466,14 +1499,15 @@ export const messages = Object.freeze({
     "queen.takeover": "Let the Queen take over",
     "queen.takeoverAria": "Let the Queen take over this session",
     "queen.takeoverBusy": "Taking over...",
-    "help.action.freeze": "Freeze: nobody can claim new tasks except tasks tagged fix.",
-    "help.action.unfreeze": "Unfreeze: agents can claim pending tasks again.",
+    "help.action.freeze": "Pause: only tasks tagged fix can be claimed.",
+    "help.action.unfreeze": "Resume: agents can claim pending tasks again.",
     "help.action.add": "New task: create a pending task with a role and file scope.",
     "help.action.plan": "Set the Queen a goal: split a goal into tasks, preview the plan, then write it to the board.",
     "help.action.claim": "Claim: lease a pending task for an agent.",
     "help.action.done": "Done: mark a claimed task complete, optionally with a commit sha.",
     "help.action.fail": "Fail: mark a claimed task failed and record the reason.",
     "help.action.retry": "Retry: put a failed or blocked task back in the queue.",
+    "help.action.remove": "Delete this task card permanently. A claimed task has to be released or reopened first.",
     "plan.dialogTitle": "Set the Queen a goal",
     "plan.dialogAria": "Plan tasks from a goal",
     "plan.goal": "Goal",
@@ -1505,8 +1539,10 @@ export const messages = Object.freeze({
     "plan.applyHint": "The preview is read-only; writing calls plan again with apply=true.",
     "plan.stale": "The goal or max cards changed; preview the plan again.",
     "plan.error": "Plan failed",
+    "confirm.remove": "Delete task \"{title}\" permanently? This cannot be undone.",
     "toast.dismiss": "Dismiss",
     "toast.planWritten": "Tasks written",
+    "toast.taskRemoved": "Task deleted",
     "toast.pickupHint": "The supervisor will pick them up automatically.",
   }),
   zh: Object.freeze({
@@ -1516,10 +1552,11 @@ export const messages = Object.freeze({
     "action.claim": "认领",
     "action.done": "完成",
     "action.fail": "标记失败",
-    "action.freeze": "冻结",
+    "action.freeze": "暂停",
     "action.modeTitle": "切换看板模式",
+    "action.remove": "删除任务",
     "action.retry": "重试",
-    "action.unfreeze": "解冻",
+    "action.unfreeze": "恢复",
     "pane.agents": "智能体",
     "pane.board": "任务",
     "pane.events": "事件",
@@ -1538,7 +1575,7 @@ export const messages = Object.freeze({
     "mode.freeze": "冻结",
     "mode.free.help": "正常：任何人都可以认领任务。",
     "mode.freeze.help": "冻结：只有带 fix 标签的任务能被认领；流水线红时使用。",
-    "mode.freeze.banner": "已冻结：只有带 fix 标签的任务能被认领",
+    "mode.freeze.banner": "已暂停：只有带 fix 标签的任务能被认领",
     "mode.title": "模式：",
     "stats.cards": "个任务",
     "stats.oldest": "最久待办",
@@ -1569,6 +1606,7 @@ export const messages = Object.freeze({
     "drawer.cardActions": "任务操作",
     "drawer.noActions": "该状态没有可用操作。",
     "drawer.readOnly": "只读：writable=false。",
+    "drawer.removeClaimed": "已认领的任务必须先释放或重开才能删除。",
     "drawer.rawJson": "原始 JSON",
     "events.empty": "暂无事件。",
     "events.showAll": "展开全部事件",
@@ -1610,6 +1648,12 @@ export const messages = Object.freeze({
     "settings.roleName": "角色名",
     "settings.roleNameHint": "以小写字母开头，2–32 个字符，只能包含小写字母、数字和连字符",
     "settings.roleNameAria": "新角色名",
+    "settings.roleNameExample": "例如 reviewer",
+    "settings.roleDescription": "职责描述",
+    "settings.roleDescriptionAria": "新角色的职责描述（可空）",
+    "settings.roleDescriptionHint": "会写进 .hive/roles/<name>.md，agent 开工时读它",
+    "settings.roleDescriptionMax": "可空，最多 2000 字",
+    "settings.descriptionTooLong": "职责描述不能超过 2000 字。",
     "settings.adapter": "适配器",
     "settings.adapterAria": "新角色的适配器",
     "settings.model": "模型",
@@ -1671,14 +1715,15 @@ export const messages = Object.freeze({
     "queen.takeover": "让女王接管",
     "queen.takeoverAria": "让女王接管本会话",
     "queen.takeoverBusy": "正在接管…",
-    "help.action.freeze": "冻结：除带 fix 标签的任务外，任何人都不再能认领新任务。",
-    "help.action.unfreeze": "解冻：恢复认领，智能体可以继续接取待办任务。",
+    "help.action.freeze": "暂停：只有带 fix 标签的任务能被认领。",
+    "help.action.unfreeze": "恢复：恢复认领，智能体可以继续接取待办任务。",
     "help.action.add": "新建任务：添加一条带角色和文件范围的待办任务。",
     "help.action.plan": "给女王设目标：让女王把目标拆成任务计划，预览后再写入看板。",
     "help.action.claim": "认领：以某个智能体的名义短期租下这条待办任务。",
     "help.action.done": "完成：把已认领的任务标为完成，可选填写提交 SHA。",
     "help.action.fail": "标记失败：把已认领的任务标为失败，并写明原因。",
     "help.action.retry": "重试：把失败或受阻的任务放回队列。",
+    "help.action.remove": "永久删除这张任务卡；已认领的任务需要先释放或重开。",
     "plan.dialogTitle": "给女王设目标",
     "plan.dialogAria": "按目标规划任务",
     "plan.goal": "目标",
@@ -1710,8 +1755,10 @@ export const messages = Object.freeze({
     "plan.applyHint": "预览不会写入；写入时会带 apply=true 再调用一次 plan。",
     "plan.stale": "目标或最大卡数已修改，请重新预览计划。",
     "plan.error": "计划失败",
+    "confirm.remove": "确定永久删除任务「{title}」？此操作不可撤销。",
     "toast.dismiss": "关闭",
     "toast.planWritten": "任务已写入",
+    "toast.taskRemoved": "任务已删除",
     "toast.pickupHint": "supervisor 会自动接卡。",
   }),
 });
@@ -1880,11 +1927,12 @@ function modeAction(mode) {
   return { name: "mode", ...meta, body: { mode: nextMode, reason: "panel" } };
 }
 
-function toolbarActions(writable) {
+function toolbarActions(writable, mode) {
   if (!writable) return [];
   return [
     { name: "add", ...ACTION_META.add },
     { name: "plan", ...ACTION_META.plan },
+    modeAction(mode),
   ];
 }
 
@@ -1979,7 +2027,7 @@ export function renderModel(snapshot) {
     stats: normalizeStats(source.stats, tasks),
     agents: normalizeAgents(source.board),
     events: normalizeEvents(source.events),
-    actions: initialised ? toolbarActions(writable) : [],
+    actions: initialised ? toolbarActions(writable, mode) : [],
   };
 }
 
@@ -2397,6 +2445,7 @@ function extractPlan(payload) {
  *   intervalMs?: number,
  *   onError?: (error: Error) => void,
  *   fetch?: typeof fetch,
+ *   confirm?: (message: string) => boolean,
  *   t?: (key: string) => string,
  *   subscribeLocale?: (listener: () => void) => (() => void)
  * }} [options]
@@ -2449,6 +2498,18 @@ export function mount(root, options = {}) {
       : typeof globalThis.prompt === "function"
         ? globalThis.prompt.bind(globalThis)
         : null;
+
+  // Destructive actions ask through the host's confirm when it provides one
+  // (tests, embedded hosts), then the global confirm. Without either, a
+  // destructive action is refused rather than run unconfirmed.
+  const confirmImpl =
+    typeof opts.confirm === "function"
+      ? opts.confirm
+      : typeof view.confirm === "function"
+        ? view.confirm.bind(view)
+        : typeof globalThis.confirm === "function"
+          ? globalThis.confirm.bind(globalThis)
+          : null;
 
   const schedule =
     typeof view.setInterval === "function" ? view.setInterval.bind(view) : globalThis.setInterval.bind(globalThis);
@@ -2567,7 +2628,7 @@ export function mount(root, options = {}) {
   helpButton.addEventListener("click", () => {
     toggleHelp();
   });
-  actionGroup.appendChild(helpButton);
+  // The previous "⋯" action menu has no entries left; settings carries the Queen section.
   const settingsButton = element(doc, "button", "hive-btn hive-btn-ghost hive-icon-button hive-settings-trigger");
   setAttr(settingsButton, "type", "button");
   settingsButton.appendChild(makeHiveIcon(doc, "gear"));
@@ -2760,6 +2821,15 @@ export function mount(root, options = {}) {
     if (!promptImpl) return null;
     const answer = promptImpl(message, initial === undefined ? "" : initial);
     return answer === null || answer === undefined ? null : String(answer);
+  }
+
+  function askConfirm(message) {
+    if (!confirmImpl) return false;
+    try {
+      return confirmImpl(message) === true;
+    } catch {
+      return false;
+    }
   }
 
   function emptyState(text) {
@@ -3382,7 +3452,7 @@ export function mount(root, options = {}) {
     const roleNameInput = element(doc, "input", "hive-input hive-settings-role-name");
     setAttr(roleNameInput, "type", "text");
     setAttr(roleNameInput, "autocomplete", "off");
-    setAttr(roleNameInput, "placeholder", translate("settings.roleNameHint"));
+    setAttr(roleNameInput, "placeholder", translate("settings.roleNameExample"));
     setAttr(roleNameInput, "aria-label", translate("settings.roleNameAria"));
     setAttr(roleNameInput, "pattern", "[a-z0-9]+(?:-[a-z0-9]+)*");
     roleNameField.appendChild(roleNameInput);
@@ -3412,6 +3482,24 @@ export function mount(root, options = {}) {
     modelField.appendChild(modelInput);
     roleForm.appendChild(modelField);
     roleSection.appendChild(roleForm);
+
+    const roleDescriptionField = element(doc, "label", "hive-field hive-settings-role-description");
+    roleDescriptionField.appendChild(element(doc, "span", "hive-field-label", translate("settings.roleDescription")));
+    const roleDescriptionInput = element(doc, "textarea", "hive-textarea hive-settings-role-description-input");
+    setAttr(roleDescriptionInput, "maxlength", "2000");
+    setAttr(roleDescriptionInput, "rows", "3");
+    setAttr(roleDescriptionInput, "aria-label", translate("settings.roleDescriptionAria"));
+    roleDescriptionField.appendChild(roleDescriptionInput);
+    roleDescriptionField.appendChild(
+      element(
+        doc,
+        "span",
+        "hive-field-hint",
+        translate("settings.roleDescriptionHint") + " · " + translate("settings.roleDescriptionMax"),
+      ),
+    );
+    roleSection.appendChild(roleDescriptionField);
+
     const roleErrorNode = element(doc, "div", "hive-limits-error is-hidden", "");
     roleSection.appendChild(roleErrorNode);
     const addRoleButton = element(doc, "button", "hive-btn hive-settings-add-role", translate("settings.addRoleButton"));
@@ -3426,6 +3514,7 @@ export function mount(root, options = {}) {
       roleNameInput.disabled = true;
       adapterInput.disabled = true;
       modelInput.disabled = true;
+      roleDescriptionInput.disabled = true;
     }
     body.appendChild(roleSection);
 
@@ -3472,6 +3561,11 @@ export function mount(root, options = {}) {
     const errorNode = element(doc, "div", "hive-limits-error is-hidden", "");
     limitsSection.appendChild(errorNode);
     body.appendChild(limitsSection);
+
+    const queenSection = element(doc, "section", "hive-settings-section");
+    queenSection.appendChild(element(doc, "div", "hive-settings-section-title", translate("help.queen")));
+    queenSection.appendChild(element(doc, "div", "hive-help-desc hive-help-queen", translate("help.queenDesc")));
+    body.appendChild(queenSection);
     dialog.appendChild(body);
 
     const foot = element(doc, "div", "hive-dialog-foot");
@@ -3505,6 +3599,7 @@ export function mount(root, options = {}) {
       roleName: roleNameInput,
       roleAdapter: adapterInput,
       roleModel: modelInput,
+      roleDescription: roleDescriptionInput,
       roleButton: addRoleButton,
       roleErrorNode,
       roleBusy: false,
@@ -3514,6 +3609,7 @@ export function mount(root, options = {}) {
       roleNameInput,
       adapterInput,
       modelInput,
+      roleDescriptionInput,
       addRoleButton,
       ...rowNodes.map((entry) => entry.input),
       saveButton,
@@ -3548,16 +3644,25 @@ export function mount(root, options = {}) {
       focusNode(state.roleModel);
       return;
     }
+    const description = String(
+      state.roleDescription.value === null || state.roleDescription.value === undefined ? "" : state.roleDescription.value,
+    ).trim();
+    if (description.length > 2000) {
+      setRoleError(translate("settings.descriptionTooLong"));
+      focusNode(state.roleDescription);
+      return;
+    }
 
     state.roleBusy = true;
     state.roleName.disabled = true;
     state.roleAdapter.disabled = true;
     state.roleModel.disabled = true;
+    state.roleDescription.disabled = true;
     state.roleButton.disabled = true;
     state.roleButton.textContent = translate("settings.addingRole");
     setRoleError("");
     try {
-      const body = { name, adapter };
+      const body = { name, adapter, description };
       if (model) body.model = model;
       const result = await requestAction("roles-add", body);
       if (!result.ok) {
@@ -3578,6 +3683,7 @@ export function mount(root, options = {}) {
         state.roleName.disabled = false;
         state.roleAdapter.disabled = false;
         state.roleModel.disabled = false;
+        state.roleDescription.disabled = false;
         state.roleButton.disabled = false;
         state.roleButton.textContent = translate("settings.addRoleButton");
       }
@@ -3810,11 +3916,25 @@ export function mount(root, options = {}) {
     if (actions.length > 0) {
       const actionRow = element(doc, "div", "hive-actions-row");
       setAttr(actionRow, "aria-label", translate("drawer.cardActions"));
+      const claimed = asString(card.state || lane) === "claimed";
       for (const action of actions) {
-        const button = element(doc, "button", "hive-btn", translate(action.labelKey));
+        const destructive = action.name === "remove";
+        const button = element(
+          doc,
+          "button",
+          "hive-btn" + (destructive ? " hive-btn-danger" : ""),
+          translate(action.labelKey),
+        );
         setAttr(button, "type", "button");
-        setAttr(button, "title", translate(action.helpKey));
-        setAttr(button, "aria-label", translate(action.helpKey));
+        // The panel never sends --force, so a claimed card's delete control is
+        // rendered but disabled, with the release/reopen reason in its title.
+        const hint = destructive && claimed ? translate("drawer.removeClaimed") : translate(action.helpKey);
+        setAttr(button, "title", hint);
+        setAttr(button, "aria-label", hint);
+        if (destructive && claimed) {
+          button.disabled = true;
+          setAttr(button, "aria-disabled", "true");
+        }
         button.addEventListener("click", () => {
           void runCardAction(action.name, card, lane);
         });
@@ -4035,10 +4155,18 @@ export function mount(root, options = {}) {
       case "retry":
         ok = await postAction("retry", { id: card.id });
         break;
+      case "remove": {
+        const name = card.title || card.id || translate("card.untitled");
+        const message = translate("confirm.remove").replace("{title}", name);
+        if (!askConfirm(message)) return;
+        ok = await postAction("remove", { id: card.id });
+        break;
+      }
       default:
         break;
     }
     if (ok && !destroyed) {
+      if (name === "remove") showToast("success", translate("toast.taskRemoved"), "");
       closeDrawer();
       void refresh();
     }
