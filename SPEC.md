@@ -85,7 +85,14 @@ these top-level fields:
   "stats": {},
   "events": [],
   "writable": false,
-  "queen": { "active": true, "source": "auto", "repo": "/abs/repo" }
+  "queen": { "active": true, "source": "auto", "repo": "/abs/repo" },
+  "roles": {
+    "list": [
+      { "name": "coder", "adapter": null, "model": null, "prompt": ".hive/roles/coder.md", "promptExists": true, "limit": 2 }
+    ],
+    "limits": { "coder": 2 },
+    "error": null
+  }
 }
 ```
 
@@ -97,8 +104,17 @@ these top-level fields:
   `source` is `"auto"` (snapshot auto-activation), `"manual"` (`init`, `queen-on`,
   `/queen on`) or `null` (inactive), and `repo` repeats the resolved Session cwd.
   The field is always present on a `200` snapshot.
+- `roles` — the settings roles view. `list` is `hive roles list --json` normalized to
+  `{ name, adapter: string|null, model: string|null, prompt: string|null,
+  promptExists: boolean, limit: number|null }`; `limits` is the persisted
+  `<cwd>/.hive/limits.json` map (`role -> 0..999`); `error` is `null` or a
+  diagnostic string (CLI failure, malformed roles output, malformed limits file).
+  `limit` is `null` when the file has no entry — effective limits (config fallback,
+  runtime counts) are exposed by the hive-runner supervisor status endpoint instead.
+  A successful `roles-add` shows up here on the next poll.
 - An uninitialised repository returns the same shape with empty reads after only the
-  refs probe; `queen` may still be active there after an explicit activation.
+  refs probe; `roles` is then `{ list: [], limits: {}, error: null }`; `queen` may
+  still be active there after an explicit activation.
 
 ## 5. Action envelope
 
@@ -119,7 +135,29 @@ these top-level fields:
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry block renew mode learn recall verdict run
-commit doctor` plus the host-memory actions `queen-on` and `queen-off`.
+commit doctor roles-add` plus the host-memory actions `queen-on` and `queen-off`.
+
+### 6.1 `roles-add`
+
+`POST ?op=action&name=roles-add&sessionId=<id>` with JSON body:
+
+```json
+{ "name": "reviewer", "adapter": "claude", "model": "claude-x" }
+```
+
+Maps to `hive roles add <name> [--adapter <adapter>] [--model <model>]` in the Session
+cwd through the shell seam (argv tokens, single-quoted; no shell interpolation).
+
+- `name` (required) — `^[a-z][a-z0-9-]{1,31}$` (2–32 chars).
+- `adapter` (optional) — one of `dsh`, `claude`, `codex`; omitted keeps the CLI
+  default (`dsh`).
+- `model` (optional) — `^[A-Za-z0-9._:-]{1,64}$`.
+- `--force` is never sent: an existing role makes the CLI exit `2` with
+  `role "<name>" already exists; use --force to update it` on stderr, which the action
+  envelope returns unchanged (`ok:false`, `code:2`, that stderr).
+- Success: `200 { ok:true, code:0, stdout:"added role …\nwrote .hive/roles/<name>.md\n",
+  stderr:"" }`; the new role appears under snapshot `roles.list` on the next poll.
+  Mutating action: requires `writable: true`, otherwise `403` read-only.
 
 For every action the host builds one fixed command template. Each argument field is
 validated (id, agent, ttl, sha, ref mode, integer ranges, string length, NUL) and every

@@ -151,8 +151,8 @@ const host = await import(pathToFileURL(files.host).href + '?verify=' + Date.now
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
-assert.equal(host.ACTION_NAMES.length, 16)
-for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor']) {
+assert.equal(host.ACTION_NAMES.length, 17)
+for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'block', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 ok('host half has no proxy code; exports the native route + action allowlist')
@@ -163,6 +163,7 @@ const repo = join(fixture, 'repo')
 mkdirSync(join(repo, '.hive', 'roles'), { recursive: true })
 writeFileSync(join(repo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan, you do not code.\n')
 writeFileSync(join(repo, '.hive', 'events.jsonl'), '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}\n{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}\n')
+writeFileSync(join(repo, '.hive', 'limits.json'), JSON.stringify({ coder: 2, tester: 0 }))
 const other = join(fixture, 'other')
 mkdirSync(other, { recursive: true })
 
@@ -171,6 +172,15 @@ function defaultShellResult(spec) {
   if (command.includes("'for-each-ref'")) return { exitCode: 0, stdout: 'refs/hive/v1/mode\nrefs/hive/v1/tasks\n' }
   if (command.includes("'cat-file'")) return { exitCode: 0, stdout: JSON.stringify({ v: 1, mode: 'free', reason: 'panel', since: '2026-01-01T00:00:00.000Z' }) }
   if (command.includes("'board'")) return { exitCode: 0, stdout: JSON.stringify([{ agent: 'w1', state: 'claimed', task: 'c1' }]) }
+  if (command.includes("'roles'") && command.includes("'list'")) {
+    return {
+      exitCode: 0,
+      stdout: JSON.stringify([
+        { name: 'coder', adapter: null, model: null, prompt: '.hive/roles/coder.md', promptExists: true },
+        { name: 'tester', adapter: 'claude', model: 'claude-x', prompt: '.hive/roles/tester.md', promptExists: true },
+      ]),
+    }
+  }
   if (command.includes("'list'")) return { exitCode: 0, stdout: JSON.stringify([{ id: 'c1', title: 'card one', state: 'pending', role: 'coder' }]) }
   if (command.includes("'stats'")) return { exitCode: 0, stdout: JSON.stringify({ total: 1, byState: { pending: 1 }, byRole: { coder: 1 }, oldestPending: null }) }
   if (command.includes("'init'")) return { exitCode: 0, stdout: 'hive init: ok' }
@@ -299,15 +309,24 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(outcome.body.stats.total, 1)
   assert.equal(outcome.body.events.length, 2)
   assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
-  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'tasks', 'stats', 'events', 'writable', 'queen']) {
+  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'tasks', 'stats', 'events', 'writable', 'queen', 'roles']) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
-  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'events', 'initialised', 'mode', 'queen', 'repo', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'events', 'initialised', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
   assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
+  assert.deepEqual(outcome.body.roles, {
+    list: [
+      { name: 'coder', adapter: null, model: null, prompt: '.hive/roles/coder.md', promptExists: true, limit: 2 },
+      { name: 'tester', adapter: 'claude', model: 'claude-x', prompt: '.hive/roles/tester.md', promptExists: true, limit: 0 },
+    ],
+    limits: { coder: 2, tester: 0 },
+    error: null,
+  }, 'roles must merge hive roles list with the persisted limits file')
   const commands = shim.executions.map(execution => execution.command)
   assert.ok(commands.includes(host.snapshotCliCommands().board), 'snapshot never ran hive board --json')
   assert.ok(commands.includes(host.snapshotCliCommands().tasks), 'snapshot never ran hive-tasks list --json')
   assert.ok(commands.includes(host.snapshotCliCommands().stats), 'snapshot never ran hive-tasks stats --json')
+  assert.ok(commands.includes(host.snapshotCliCommands().roles), 'snapshot never ran hive roles list --json')
   assert.ok(commands.includes(host.SNAPSHOT_READS.refs), 'snapshot never probed refs/hive/v1')
   for (const execution of shim.executions) {
     assert.equal(execution.workdir, repo, 'a command ran outside the Session cwd')
@@ -317,7 +336,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     assert.ok(execution.command.startsWith("'hive'") || execution.command.startsWith("'hive-tasks'") || execution.command.startsWith("'git'"))
   }
   ok('GET op=snapshot runs fixed Hive CLI commands in the Session cwd under its sandbox policy')
-  ok('snapshot keeps the { at, repo, initialised, mode, board, tasks, stats, events, writable, queen } contract')
+  ok('snapshot keeps the { at, repo, initialised, mode, board, tasks, stats, events, writable, queen, roles } contract')
 }
 
 // ── 6b. uninitialised repo: no Hive CLI fan-out ─────────────────────────────
@@ -335,6 +354,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(outcome.body.board, [])
   assert.deepEqual(outcome.body.tasks, [])
   assert.equal(outcome.body.stats, null)
+  assert.deepEqual(outcome.body.roles, { list: [], limits: {}, error: null })
   assert.equal(shim.executions.length, 1, 'an uninitialised repo must only run the refs probe')
   ok('an uninitialised repo returns the empty contract after only the refs probe')
 }
@@ -369,7 +389,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(catalog.body.autoQueen, true)
   assert.ok(catalog.body.actions.includes('queen-on'))
   assert.ok(catalog.body.actions.includes('queen-off'))
-  assert.equal(catalog.body.actions.length, 18)
+  assert.ok(catalog.body.actions.includes('roles-add'))
+  assert.equal(catalog.body.actions.length, 19)
   const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
   assert.equal(unknown.status, 400)
   assert.equal(unknown.body.error.code, 'hive/unknown-op')
@@ -429,6 +450,90 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(failed.status, 400)
   assert.deepEqual(failed.body, { ok: false, code: 3, stdout: '', stderr: 'lease held' })
   ok('a nonzero CLI exit maps to { ok: false, code: <exit> } with the same envelope')
+}
+
+// ── 10b. roles-add action ───────────────────────────────────────────────────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'roles'") && spec.command.includes("'add'")) {
+        return { exitCode: 0, stdout: 'added role reviewer in .hive/roles.yaml\nwrote .hive/roles/reviewer.md\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const added = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'reviewer', adapter: 'claude', model: 'claude-x' } })
+  assert.equal(added.status, 200)
+  assert.deepEqual(Object.keys(added.body).sort(), ['code', 'ok', 'stderr', 'stdout'])
+  assert.equal(added.body.ok, true)
+  assert.equal(added.body.code, 0)
+  assert.match(added.body.stdout, /added role reviewer/)
+  const addExecution = shim.executions.at(-1)
+  assert.equal(addExecution.workdir, repo, 'roles-add must run in the Session repository')
+  assert.equal(addExecution.command, "'hive' 'roles' 'add' 'reviewer' '--adapter' 'claude' '--model' 'claude-x'")
+  assert.deepEqual(addExecution.sandboxPolicy, { mode: 'workspace-write', workspaceRoot: repo, sessionId: 's-live' })
+
+  const optional = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'designer' } })
+  assert.equal(optional.status, 200)
+  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'designer'")
+
+  const before = shim.executions.length
+  for (const body of [
+    { name: 'Reviewer' },
+    { name: 'a' },
+    { name: 'x; rm -rf /' },
+    { name: 'coder', adapter: 'gemini' },
+    { name: 'coder', adapter: 'claude', model: 'bad model' },
+    { name: 'coder', model: 'x'.repeat(65) },
+  ]) {
+    const rejected = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body })
+    assert.equal(rejected.status, 400, 'roles-add must reject ' + JSON.stringify(body))
+    assert.equal(rejected.body.ok, false)
+    assert.equal(rejected.body.code, 2)
+    assert.match(rejected.body.stderr, /^hive\/invalid-argument: /)
+  }
+  assert.equal(shim.executions.length, before, 'a rejected roles-add must not spawn anything')
+  ok('roles-add validates name/adapter/model, quotes argv and runs in the Session repo')
+}
+
+// ── 10c. roles-add already exists + invalid limits file ───────────────────
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'roles'") && spec.command.includes("'add'")) {
+        return { exitCode: 2, stderr: 'hive roles: role "reviewer" already exists; use --force to update it\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const exists = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'reviewer' } })
+  assert.equal(exists.status, 400)
+  assert.equal(exists.body.ok, false)
+  assert.equal(exists.body.code, 2)
+  assert.match(exists.body.stderr, /already exists; use --force to update it/, 'the CLI stderr must reach the panel unchanged')
+  assert.equal(exists.body.stdout, '')
+
+  const badLimits = join(fixture, 'bad-limits')
+  mkdirSync(join(badLimits, '.hive'), { recursive: true })
+  writeFileSync(join(badLimits, '.hive', 'limits.json'), '{ not json')
+  const snapShim = createCtx({
+    live: new Map([['s-bad', { id: 's-bad', header: { id: 's-bad', cwd: badLimits } }]]),
+    cwdOf: session => session.header.cwd,
+  })
+  host.apply(snapShim.ctx, {})
+  const snap = await call(snapShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-bad' } })
+  assert.equal(snap.status, 200)
+  assert.deepEqual(snap.body.roles.limits, {})
+  assert.match(snap.body.roles.error, /invalid \.hive\/limits\.json/)
+  ok('a duplicate role returns the CLI stderr in the envelope; a bad limits file is reported in roles.error')
 }
 
 // ── 11. fail loud without ctx.shell ─────────────────────────────────────────

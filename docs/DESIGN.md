@@ -158,7 +158,7 @@ interface ConnectionFetchRoute {
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, tasks, stats, events, writable, queen }` |
+| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, tasks, stats, events, writable, queen, roles }` |
 | `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, autoQueen, actions: string[], repo }` |
 | `POST /api/hive?op=action&name=<name>&sessionId=<id>`（JSON body） | 动作结果 `{ ok, code, stdout, stderr }` |
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
@@ -170,6 +170,12 @@ interface ConnectionFetchRoute {
   每次 `op=snapshot` 在返回前按 §6 做一次自动激活检查。
 - 动作失败时 `code` 为 `2`，`stderr` 以稳定前缀 `hive/<code>: ` 开头（如
   `hive/session-unknown: …`、`hive/unknown-action: …`）；CLI 非 0 退出则沿用退出码。
+- 快照里的 `roles` 是设置页角色视图的数据源：
+  `{ list: [{ name, adapter, model, prompt, promptExists, limit }], limits, error }`。
+  `list` 来自固定命令 `hive roles list --json`（只列已初始化仓库），`limits` 来自
+  `<cwd>/.hive/limits.json`（0..999 的 `role -> n`），`limit` 为空表示该文件没有条目；
+  **effective** 限额（config 兜底、运行时队列）由 hive-runner 的 `/api/hive-runner?op=status` 提供。
+  `roles-add` 成功后下一次轮询即可看到新角色，无需额外刷新接口。
 - 事件历史从 `<cwd>/.hive/events.jsonl` 读最近 80 条，倒序返回（沿用原 `hive-panel/src/data.js` 的语义）。
 
 ### 4.3 认证边界
@@ -214,9 +220,9 @@ child_process 会绕过 Session sandbox mode、凭证擦除、超时/输出上�
 
 | 用途 | 固定命令 |
 | --- | --- |
-| 快照 | `hive board --json`、`hive-tasks list --json`、`hive-tasks stats --json` |
+| 快照 | `hive board --json`、`hive-tasks list --json`、`hive-tasks stats --json`、`hive roles list --json` |
 | 快照探针 | `git for-each-ref --format=%(refname) refs/hive/v1`、`git cat-file -p refs/hive/v1/mode` |
-| 动作 | `init add plan claim done fail retry block renew mode learn recall verdict run commit doctor` |
+| 动作 | `init add plan claim done fail retry block renew mode learn recall verdict run commit doctor roles-add` |
 
 动作表沿用 `hive-panel/src/actions.js` 的 argv 构造；每个字段先校验（id/agent/ttl/sha/mode/整数范围/
 字符串长度/NUL），再作为独立 argv token 用单引号严格转义：
@@ -229,6 +235,12 @@ command = [bin, ...argv].map(quote).join(' ')
 因此 `id: "x; rm -rf /"` 在校验阶段就被 400 拒绝；合法值也只会成为 `bash -c` 的一个参数 token，
 不会变成 shell 语法。`bins`（hive/hive-tasks/hive-run/moc）只能来自受信 host 配置，必须是单个可执行
 token（PATH 名或绝对路径）。
+
+`roles-add` 是唯一新增的角色写动作：body `{ name, adapter?, model? }` 映射为
+`hive roles add <name> [--adapter dsh|claude|codex] [--model M]`；`name` 必须匹配
+`^[a-z][a-z0-9-]{1,31}$`，`adapter` 只允许 `dsh|claude|codex`，`model` 只允许
+`[A-Za-z0-9._:-]{1,64}`。绝不发送 `--force`：已存在的角色由 CLI 以退出码 2 + stderr 返回，
+动作信封原样带回（`ok:false, code:2, stderr:"hive roles: role \"name\" already exists; …"`）。
 
 ### 5.4 权限与审计（明确取舍）
 
@@ -322,13 +334,14 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 22 checks passed
+# 24 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
 Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、冷会话 cwd、未知 op/会话 400、
 只读语义、动作参数校验与 argv 转义、失败信封、无 `ctx.shell` 拒绝挂载、女王激活/隔离/退出/截断，
-以及 snapshot 自动激活、显式关闭后的抑制、`queen-off` 幂等、`autoQueen=false` 与手动 `queen-on`。
+以及 snapshot 自动激活、显式关闭后的抑制、`queen-off` 幂等、`autoQueen=false` 与手动 `queen-on`、
+`roles` 快照（角色列表 + 持久限额）、`roles-add` 的参数校验/argv/仓库 cwd、重复角色的 CLI stderr 透传。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 
