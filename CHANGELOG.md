@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-04
+
+### Added
+
+- Queen mode auto-activation: a snapshot of an initialised repository marks the Session
+  as the queen (config `autoQueen`, default true). Explicitly exiting with `/queen off`
+  is remembered per Session, so later snapshots do not turn it back on; `/queen on`
+  re-enters manually.
+- `queen-on` / `queen-off` actions (read-only safe and idempotent) and a `queen` field in
+  the snapshot: `{ active, source: 'auto'|'manual'|null, repo }`.
+- Unknown action names are rejected before the read-only gate; host-side action failures
+  carry a stable `hive/<code>:` stderr prefix.
+- UI: the oldest pending task renders its elapsed time and task id; queen status takeover
+  and terminology synced with the panel.
+
+### Changed
+
+- 22 checks now cover snapshot auto-activation, queen-off suppression and command symmetry.
+
 ## [0.1.0] - 2026-12-04
 
 First public snapshot.

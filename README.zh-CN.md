@@ -30,7 +30,7 @@
 | --- | --- |
 | **会话里的 Hive 标签页** | 按状态分列的看板（pending / claimed / done / blocked / failed）、任务卡详情和事件尾，作用域是当前 Session 的仓库 |
 | **在标签页里初始化** | 对没初始化过的仓库执行 `hive init`，立刻可用 |
-| **女王模式** | 初始化成功后当前会话只规划、只拆卡，不写代码；`/queen off` 退出 |
+| **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：只规划、只拆卡，不写代码。`/queen off` 退出，`/queen on`（或面板动作）重新进入 |
 | **任务卡动作** | 认领、完成、失败、重试、阻塞、续租、跑一轮等，都从正在看的那张卡上发起 |
 | **Runner 状态条** | 装了 [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 时，顶部显示每个仓库的 supervisor 状态（空闲 / 运行 / 暂停）、在飞 worker 数，并能暂停/恢复 |
 | **默认只读** | 开箱即看是安全的；写操作需要显式打开 |
@@ -82,7 +82,7 @@ CLI 管理的 profile（例如 `web`）同样改这两处；只是重启方式�
 1. **安装**插件并重启 DSH（见上）。
 2. **开会话**：在要协调的 git 仓库里开一个 Session。会话的 cwd 就是仓库，面板不会问你要路径。
 3. **打开 Hive 视图**。仓库还没初始化时，点「初始化 Hive」，它会写入角色文件、钩子和协调 refs——需要先打开写权限（见[配置](#配置)）。
-4. **进入女王模式**：初始化成功会把当前会话标记为女王，它只规划、只拆卡，不改代码。直接在对话里说目标，或者点「给女王下目标」，先预览计划、确认后写入任务卡。
+4. **进入女王模式**：初始化成功、或对已初始化的仓库打开视图，会把当前会话标记为女王；它只规划、只拆卡，不改代码。直接在对话里说目标，或者点「给女王下目标」，先预览计划、确认后写入任务卡。
 5. **用看板干活**：任务卡出现在对应分栏；点开卡片看详情和该状态可用的动作。装了 `dsh-hive-runner` 时，顶部状态条显示各仓库的 supervisor 状态，可以直接暂停/恢复。
 6. `/queen off` 让会话回到普通编码模式；Hive 视图照常工作。
 
@@ -106,6 +106,7 @@ CLI 管理的 profile（例如 `web`）同样改这两处；只是重启方式�
 
 | 配置项 | 默认 | 含义 |
 | --- | --- | --- |
+| `autoQueen` | `true` | 对已初始化的仓库打开视图时自动让当前会话成为女王。设为 `false` 时只能用 `/queen on` 或面板动作手动进入 |
 | `writable` | `false` | 是否允许写动作（init、add、claim、done、fail、mode……）。关闭时看板仍可读，写动作被隐藏或拒绝 |
 | `bins.hive` | PATH 上的 `hive` | `hive` 可执行文件：PATH 名或绝对路径 |
 | `bins.tasks` | PATH 上的 `hive-tasks` | `hive-tasks` 可执行文件 |
@@ -181,7 +182,7 @@ npm run check      # 入口语法检查 + 离线验证
 npm pack --dry-run # 检查发布内容
 ```
 
-`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 20 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
+`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 22 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
 
 浏览器 bundle `lib/client.js` 是生成物：改完 `src/` 后跑 `node scripts/build-client.mjs`。线上协议见 [SPEC.md](SPEC.md)，实现说明和 DSH 实测证据见 [docs/DESIGN.md](docs/DESIGN.md)。
 
