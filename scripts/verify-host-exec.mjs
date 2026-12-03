@@ -15,6 +15,8 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { promisify } from 'node:util'
 import { commandFor, inject, FETCH_PATH, RPC_CHANNEL, apply } from './hive-exec-demo.mjs'
 
@@ -23,11 +25,15 @@ let checks = 0
 const ok = (message) => { checks += 1; console.log('ok ' + checks + ' - ' + message) }
 const skip = (message) => { console.log('# skip - ' + message) }
 
-// Real Hive CLIs installed on this machine; the panel itself only needs PATH names.
-const HIVE_BIN = '/Users/admin/Codes/hive-consensus/bin/hive.js'
-const HIVE_TASKS_BIN = '/Users/admin/Codes/hive-tasks/bin/hive-tasks.js'
-const DEMO_REPO = '/tmp/hive-demo'                  // a repo with Hive state
-const EMPTY_REPO = '/Users/admin/Codes/hive-panel'  // a dir without Hive state
+// Optional real-CLI evidence (check 10). Nothing here is required for the shim
+// checks: point the env vars at your checkouts, or keep the sibling/PATH
+// defaults. The demo repository must already contain Hive cards; without it the
+// real-CLI check skips with a message instead of failing on an author path.
+const SIBLINGS = path.resolve(import.meta.dirname, '..', '..')
+const HIVE_BIN = process.env.HIVE_BIN || path.join(SIBLINGS, 'hive-consensus', 'bin', 'hive.js')
+const HIVE_TASKS_BIN = process.env.HIVE_TASKS_BIN || path.join(SIBLINGS, 'hive-tasks', 'bin', 'hive-tasks.js')
+const DEMO_REPO = process.env.HIVE_DEMO_REPO || path.join(os.tmpdir(), 'hive-demo')
+const EMPTY_REPO = process.env.HIVE_EMPTY_REPO || process.cwd()
 
 /**
  * Build the shim Context. `real: true` actually spawns bash; otherwise the
