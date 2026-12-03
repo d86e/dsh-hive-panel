@@ -1,3 +1,11 @@
+## [0.1.8] - 2026-12-04
+
+### Fixed
+
+- Settings no longer repeat the repository path line.
+- The queen notice only documents `/queen off` as the exit; the "dismissing does not
+  change state" clarification moved into the close button's title/aria-label.
+
 ## [0.1.6] - 2026-12-04
 
 ### Changed
