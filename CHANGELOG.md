@@ -8,6 +8,10 @@
   access restores the parent; the runner then dispatches card workers into the
   queen conversation instead of a hidden session or an arbitrary live agent.
 
+### Published
+
+- npm: `dsh-hive-panel@0.2.3` on 2026-12-04.
+
 ## [0.2.2] - 2026-12-04
 
 ### Added
