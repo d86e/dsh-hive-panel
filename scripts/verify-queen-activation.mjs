@@ -46,7 +46,7 @@ function makeCtx({ agents, cwdOf, shell }) {
 }
 
 // ── the documented reference implementation (mirrors QUEEN-ACTIVATION §1) ─────
-const EXIT_HINT = '\n\n女王模式规则：只规划、拆卡；不改代码、不 commit。退出：/queen off。'
+const EXIT_HINT = '\n\n[hive] Queen mode: plan, split, order, supervise, review, report; never edit code or commit. Fine-grained cards; every card needs an acceptance command. Load the hive-queen skill. Exit with /queen off.'
 
 function createQueen(ctx) {
   const queen = new Map()
@@ -85,7 +85,7 @@ function createQueen(ctx) {
 
 function readRole(cwd) {
   const file = path.join(cwd, '.hive/roles/queen.md')
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '# Queen\n\nYou plan, you do not code.'
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '# Queen\n\nYou plan and coordinate; you never write code.'
 }
 
 async function ensureInitialised(ctx, agent) {
@@ -100,7 +100,7 @@ async function ensureInitialised(ctx, agent) {
 // ── fixture + checks ─────────────────────────────────────────────────────────
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'queen-activation-'))
 fs.mkdirSync(path.join(repo, '.hive/roles'), { recursive: true })
-fs.writeFileSync(path.join(repo, '.hive/roles/queen.md'), '# Queen\n\nYou plan, you do not code.\n')
+fs.writeFileSync(path.join(repo, '.hive/roles/queen.md'), '# Queen\n\nYou plan and coordinate; you never write code. Split work into fine-grained cards.\n')
 const shellState = { initialised: false, initExit: 0 }
 const agents = new Map([['s1', { id: 's1', session: { id: 's1' } }], ['s2', { id: 's2', session: { id: 's2' } }]])
 const ctx = makeCtx({ agents: { get: id => agents.get(id) }, cwdOf: () => repo, shell: makeShell(shellState) })
@@ -118,7 +118,8 @@ assert.equal(queen.queen.size, 0, 'failed verification must not activate')
 shellState.initialised = true
 await queen.enter(agents.get('s1'))
 const text = textFor('s1')
-assert.match(text, /You plan, you do not code/)
+assert.match(text, /You plan and coordinate/)
+assert.ok(text.includes('Fine-grained cards; every card needs an acceptance command.'))
 assert.ok(text.includes('/queen off'))
 assert.equal(textFor('s2'), '')
 console.log('ok 2 - enter() verifies refs/hive/v1 and renders .hive/roles/queen.md from the next assembly')

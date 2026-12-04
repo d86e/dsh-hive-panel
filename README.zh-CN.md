@@ -30,7 +30,7 @@
 | --- | --- |
 | **会话里的 Hive 标签页** | 按状态分列的看板（pending / claimed / done / failed）、任务卡详情和事件尾，作用域是当前 Session 的仓库 |
 | **在标签页里初始化** | 对没初始化过的仓库执行 `hive init`，立刻可用 |
-| **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：只规划、只拆卡，不写代码。`/queen off` 退出，`/queen on`（或面板动作）重新进入 |
+| **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：负责规划与协调，把目标拆成每张都带验收命令的细粒度任务卡，再排序、监督、审查和汇报——不写代码。`/queen off` 退出，`/queen on`（或面板动作）重新进入 |
 | **任务卡动作** | 认领、完成、失败、重试、续租、跑一轮等，都从正在看的那张卡上发起 |
 | **Runner 状态条** | 装了 [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 时，顶部显示每个仓库的 supervisor 状态（空闲 / 运行 / 暂停）、在飞 worker 数，并能暂停/恢复 |
 | **默认只读** | 开箱即看是安全的；写操作需要显式打开 |
@@ -193,7 +193,7 @@ DSH 宿主进程
 - 浏览器只能选动作名和合法的参数值。host 侧为每个动作构造固定命令，参数逐项校验、作为单个 token 加引号，绝不拼进 shell 语法。
 - 命令经 DSH 的 shell 执行层执行：当前 Session 的 sandbox 策略、凭证擦除、超时、输出上限和取消都会生效。插件自己不 spawn 进程。
 - 面板触发的动作**不经过审批**，也不写进会话审计。安全边界是「当前 Session sandbox + host 侧动作白名单」；`writable: true` 相当于把仓库范围内的命令能力交给这个看板。只需要看时保持 `false`。
-- 女王角色文本来自 `<repo>/.hive/roles/queen.md`，按低信任输入处理：带不可信标注、缺失时用内置兜底、总长上限 4096 字符。
+- 女王角色文本来自 `<repo>/.hive/roles/queen.md`，按低信任输入处理：带不可信标注、缺失时用内置的协调者兜底、总长上限 16384 字符。
 - 要把 DSH Web 暴露到本机之外，先在 DSH 层做认证或反向代理。
 
 ## 开发
@@ -203,7 +203,7 @@ npm run check      # 入口语法检查 + 离线验证
 npm pack --dry-run # 检查发布内容
 ```
 
-`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 29 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
+`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 34 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
 
 浏览器 bundle `lib/client.js` 是生成物：改完 `src/` 后跑 `node scripts/build-client.mjs`。线上协议见 [SPEC.md](SPEC.md)，实现说明和 DSH 实测证据见 [docs/DESIGN.md](docs/DESIGN.md)。
 

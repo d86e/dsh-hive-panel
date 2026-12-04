@@ -40,8 +40,8 @@ import path from 'node:path'
 export const inject = ['agents', 'workingDirectory', 'shell', 'systemPrompt', 'commands', 'connection']
 
 const SECTION = 'hive:queen'
-const EXIT_HINT = '\n\n女王模式规则：只规划、拆卡；不改代码、不 commit。退出：/queen off。'
-const DEFAULT_QUEEN = '# Queen\n\nYou plan, you do not code.\n'   // .hive/roles/queen.md 缺失时的兜底
+const EXIT_HINT = '\n\n[hive] Queen mode: plan, split, order, supervise, review, report; never edit code or commit. Fine-grained cards; every card needs an acceptance command. Load the hive-queen skill. Exit with /queen off.'
+const DEFAULT_QUEEN = '# Queen\n\nYou plan and coordinate; you never write code. Split work into fine-grained cards that each carry an acceptance command, then order, supervise, review and report. Load the hive-queen skill for the full responsibility matrix and commands. Do not edit code, do not commit, do not claim or finish cards.\n'   // .hive/roles/queen.md 缺失时的兜底
 const queen = new Map()            // SessionId -> roleText；唯一的模式状态
 
 export function apply(ctx) {

@@ -29,6 +29,6 @@ started DSH, and it is reached from the DSH Web page:
   unless the operator turns writes on;
 - the queen prompt section reads `<repo>/.hive/roles/queen.md` from the workspace:
   treat repository content as low-trust input. It is labelled as untrusted, falls back
-  to a built-in role when missing, and is capped at 4096 characters;
+  to a built-in coordinator role when missing, and is capped at 16384 characters;
 - if you expose DSH Web to an untrusted network, add authentication or a reverse
   proxy at the DSH layer. That is outside this plugin.

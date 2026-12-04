@@ -299,8 +299,9 @@ token（PATH 名或绝对路径）。
   只有 `agent.session.id` 命中的 Session 返回文本；其他会话返回空串。下一个 model step 即生效，
   不进会话历史、不会被 compaction 摘要。
 - **角色文本**：读 `<cwd>/.hive/roles/queen.md`（低信任、工作区可控）。注入文本以
-  “`[hive:queen] role loaded from <绝对路径> … untrusted`” 开头，总长 **≤ 4096 字符**；超长截断并标注
-  `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`。
+  “`[hive:queen] role loaded from <绝对路径> … untrusted`” 开头，总长 **≤ 16384 字符**；超长截断并标注
+  `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`；兜底与退出提示
+  都写明协调者契约（细粒度卡、每卡必须有验收命令、排序/监督/审查/汇报，永不写码）。
 - **不污染会话日志**：不 append 自定义 session 事件（第三方未知事件会让 resume 拒绝解释日志），
   状态只存在 host 内存 `Map<SessionId, { text, source }>` + `Set<SessionId>`。
 
@@ -383,7 +384,7 @@ ctx.uiWorkspace.openSession(address /* SubagentAddress */)
 | `ctx.systemPrompt.section` 行号 `:485-495` | 实际 `:485` 起；`assemble()` 在 `:621` | 一致 |
 | `commands.register` 未给行号 | `dsh-commands/src/index.ts:285`，返回同步 disposer | 已在 queen 中显式 dispose |
 | 女王端点样例是独立路由 `/api/hive-panel/queen` | 本实现折叠进单一路由 `/api/hive?op=action&name=init\|queen-on\|queen-off` | 少一条路由；语义不变 |
-| 女王角色上限 16 KiB | 本实现按任务要求收紧到 **4096 字符**（含来源标注/退出提示） | 低信任 prompt 更保守 |
+| 女王角色上限 16 KiB | 本实现与之一致：**16384 字符**（含来源标注/退出提示） | 与协调者任务契约一致 |
 | “用 `resolveCore` 解析 hive 二进制” | host 侧无自动解析；本实现用受信配置 `bins` 或 PATH（`hive`/`hive-tasks`/`hive-run`/`moc`） | 找不到命令时返回干净的非 0 退出码与 stderr，不假装成功 |
 | 组合位置行号 | `dsh-base/cordis.patch.yml`：agent `:82`、commands `:321`、system-prompt `:528`、subprocess `:234`、sandbox `:240`、sandbox-policy `:243`、bash-sandbox `:249`、shell-env `:278`；`dsh-web-app/cordis.patch.yml`：connection `:238`、tool-bash disabled `:517` | 文档行号一致；`ctx.shell` 在 host 平面，第三方 bundle patch 可直接 inject |
 

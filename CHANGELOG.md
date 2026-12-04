@@ -1,3 +1,29 @@
+## [0.3.0] - 2026-12-04
+
+### Changed
+
+- Queen prompt refresh: the built-in fallback role and the exit hint now describe the
+  coordinator contract — plan and coordinate, split work into fine-grained cards that
+  each carry an acceptance command, then order, supervise, review and report; never
+  write code, commit, or claim/finish cards; load the `hive-queen` skill. The injected
+  role text cap rises from 4096 to 16384 characters (`QUEEN_MAX_CHARS`).
+- The plan action's `--max-cards` defaults to 50 (was 8) and accepts 0, which means no
+  limit and is forwarded to the CLI unchanged. The shared renderer is re-synced from
+  hive-panel 0.5.0: the goal dialog's **Max tasks** field defaults to 50, allows 0 with
+  the hint "0 = no limit" (「0 = 不限」), validates any whole number of 0 or more, and
+  forwards 0 unchanged. `lib/client.js` is rebuilt.
+
+### Tests
+
+- `npm run check` passes (34 checks): new plan argv assertions (50 default, 0
+  unchanged, negative/fractional rejected) and a missing-role-file fallback assertion
+  for the coordinator contract; the truncation check now expects 16384 characters.
+
+### Docs
+
+- README, README.zh-CN, SPEC, SECURITY, docs/DESIGN.md and docs/QUEEN-ACTIVATION.md
+  describe the new cap and the coordinator contract.
+
 ## [0.2.3] - 2026-12-04
 
 ### Added

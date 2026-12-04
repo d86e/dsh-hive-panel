@@ -290,8 +290,10 @@ the marked Session and an empty string for every other Session, evaluated on eac
 assembly. It does not enter the conversation history.
 
 Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file" label
-naming the absolute source path, capped at 4096 characters and marked `[truncated]`
-when cut; a built-in fallback is labelled when the file is missing.
+naming the absolute source path, capped at 16384 characters and marked `[truncated]`
+when cut; a built-in fallback is labelled when the file is missing. The fallback and the
+exit hint both carry the coordinator contract (fine-grained cards, acceptance commands,
+supervise/review/report, `hive-queen` skill) and never grant code-writing.
 
 ## 9. Security invariants
 

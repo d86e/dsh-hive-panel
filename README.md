@@ -39,7 +39,7 @@ the Hive CLI writes them.
 | --- | --- |
 | **A Hive tab in the conversation** | Board lanes (pending, claimed, done, failed), card details and the event tail, scoped to the Session's repository |
 | **Initialise from the tab** | Run `hive init` on an uninitialised repository and start using it immediately |
-| **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and splits goals into cards instead of writing code. `/queen off` exits; `/queen on` (or the panel action) re-enters |
+| **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and coordinates, splits goals into fine-grained cards that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. `/queen off` exits; `/queen on` (or the panel action) re-enters |
 | **Card actions** | Claim, complete, fail, retry, renew, run a round and more — from the card you are looking at |
 | **Runner strip** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, per-repository supervisor state (idle, running, paused), live worker counts and pause/resume |
 | **Read-only by default** | Watching the board is safe out of the box; mutations are opt-in |
@@ -123,8 +123,10 @@ restarts with `dsh web` instead of the desktop app.
    needs writes enabled (see [Configuration](#configuration)).
 4. **Become the queen.** A successful initialisation — or opening the view on a
    repository that is already initialised — marks the current Session as the queen: it
-   only plans and splits cards, it does not edit code. Tell it a goal in the
-   conversation, or use **Give the queen a goal**, preview the plan and write the cards.
+   plans and coordinates, splits work into fine-grained cards that each carry an acceptance
+   command, and orders, supervises, reviews and reports; it never edits code or commits.
+   Tell it a goal in the conversation, or use **Give the queen a goal**, preview the plan
+   and write the cards.
 5. **Work the board.** Cards appear in their lanes; open one to see details and the actions
    available for its state. If `dsh-hive-runner` is installed, its strip at the top shows
    each repository's supervisor state and lets you pause or resume it.
@@ -258,8 +260,8 @@ directory, and queen mode applies only to the Session that initialised the repos
   action allowlist; `writable: true` hands the panel repo-scoped command ability. Keep it
   `false` when you only need to watch.
 - The queen role text comes from `<repo>/.hive/roles/queen.md` and is treated as
-  low-trust input: it is labelled as untrusted, has a built-in fallback and is capped at
-  4096 characters.
+  low-trust input: it is labelled as untrusted, has a built-in coordinator fallback and is
+  capped at 16384 characters.
 - If you expose DSH Web beyond your machine, add authentication or a reverse proxy at the
   DSH layer first.
 
@@ -270,7 +272,7 @@ npm run check      # node --check on the entry points + the offline verification
 npm pack --dry-run # inspect the published contents
 ```
 
-`scripts/verify.mjs` runs 31 checks against a Cordis-shaped shim: route registration,
+`scripts/verify.mjs` runs 34 checks against a Cordis-shaped shim: route registration,
 Session cwd resolution, sandbox policy, the action allowlist and quoting, read-only
 semantics, response contracts, cold Sessions and the queen lifecycle. It never starts or
 restarts a DSH process.
