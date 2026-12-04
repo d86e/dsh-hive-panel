@@ -96,7 +96,7 @@ trailing comma only when another entry follows.
 
 ```diff
   "dependencies": {
-+    "dsh-hive-panel": "^0.2.3",
++    "dsh-hive-panel": "^1.0.0",
   },
   "dsh": {
     "profile": {

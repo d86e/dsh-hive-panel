@@ -4,6 +4,28 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-04
+
+### Stable
+
+- The plugin's public surface is frozen for the 1.x line: the conversation view and its
+  snapshot shape (board, tasks, stats, events, runner status, `queen` state,
+  `autoQueen`), the allowlisted host actions (init/add/plan/claim/done/fail/retry/renew/
+  mode/learn/recall/verdict/run/commit/doctor/remove/roles-add/roles-remove/queen-on/
+  queen-off), the config keys (`writable`, `autoQueen`, `bins`) and the
+  `dsh.compatibility` declaration keep their names and semantics during 1.x; new fields
+  and actions may be added, removals wait for a future major.
+- The queen-session registration with `dsh-hive-runner` and the browser bundle contract
+  (module id, `exports["./client"]`, injected slot) stay stable.
+
+### Compatibility
+
+- DSH 0.2.2-rc.5, Node >=22.19, profiles `desktop` and `web`. Upgrading from 0.3.x
+  needs no profile change beyond the version; the same Hive refs are read and
+  `dsh-hive-runner` 1.x is the optional supervisor.
+- The standalone `@d86e/hive-panel` 1.x board can run side by side; both read the same
+  refs and `.hive/` files.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
