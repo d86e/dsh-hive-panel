@@ -37,7 +37,7 @@ the Hive CLI writes them.
 
 | Capability | What it means |
 | --- | --- |
-| **A Hive tab in the conversation** | The board lanes (pending, claimed, done, failed), the agents strip, the event drawer and task details, scoped to the Session's repository |
+| **A Hive tab in the conversation** | The board lanes (pending, claimed, done, failed), the header agents count, the event drawer and task details, scoped to the Session's repository |
 | **Initialise from the tab** | Run `hive init` on an uninitialised repository and start using it immediately |
 | **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and coordinates, splits goals into fine-grained tasks that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. A header badge shows whether the Queen is active. `/queen off` exits; `/queen on` or the **Let the Queen take over** button re-enters |
 | **Task actions** | Claim, complete, fail, retry and delete a task from its details; create tasks, ask the Queen for a task plan and pause or resume claiming from the toolbar |
@@ -233,9 +233,9 @@ initialised but empty, the Hive binaries are probably not reachable from the hos
 the panel already retries each one through `npx`. Follow the install hint in the error
 (or run `hive-tasks list --json` in a terminal and pin `bins` to that executable).
 
-**The agents strip shows a `hive board` error instead of "No agents yet".** The board CLI
-did not run successfully; the strip keeps its exit status and stderr. A common cause is a
-`bins.hive` absolute path to the umbrella `hive` router on a source checkout without
+**The board looks empty and the header agents count is disabled.** The `hive board` read
+did not run successfully; the count keeps the diagnostic in its tooltip. A common cause is
+a `bins.hive` absolute path to the umbrella `hive` router on a source checkout without
 `node_modules`: the router then cannot resolve `hive-consensus` and exits 127 with empty
 output. Either run `npm install` in that checkout or point `bins.hive` at
 `hive-consensus/bin/hive.js` (the router is still needed for `hive roles`).

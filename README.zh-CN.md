@@ -28,7 +28,7 @@
 
 | 能力 | 说明 |
 | --- | --- |
-| **会话里的 Hive 标签页** | 四个任务分栏（待办 / 进行中 / 已完成 / 失败）、智能体条、事件抽屉和任务详情，作用域是当前 Session 的仓库 |
+| **会话里的 Hive 标签页** | 四个任务分栏（待办 / 进行中 / 已完成 / 失败）、标题栏的智能体计数、事件抽屉和任务详情，作用域是当前 Session 的仓库 |
 | **在标签页里初始化** | 对没初始化过的仓库执行 `hive init`，立刻可用 |
 | **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：负责规划与协调，把目标拆成每条都带验收命令的细粒度任务，再排序、监督、审查和汇报——不写代码。工具栏徽标显示女王是否已接管。`/queen off` 退出，`/queen on` 或提示里的「让女王接管」重新进入 |
 | **任务动作** | 在任务详情里认领、完成、标记失败、重试、删除；在工具栏新建任务、给女王设目标、暂停/恢复认领 |
@@ -47,7 +47,7 @@
   是可选的（`moc` 提交动作）。面板默认用 PATH 名调用，找不到时自动退到 `npx`
   （见[配置](#配置)）。
 - [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 可选：提供常驻 supervisor、
-  supervisor 状态条和按角色的并发上限设置。
+  supervisor 状态指示和按角色的并发上限设置。
 
 ## 安装
 
@@ -176,7 +176,7 @@ DSH 宿主进程
 | [hive-runner](https://github.com/d86e/hive-runner) | 每次调用跑一轮执行（`hive-run --once`），也提供目标规划器（`hive-run plan`） | 女王的目标规划和 `run` 动作在配置后调用它 |
 | [merge-on-commit](https://github.com/d86e/merge-on-commit) | 提交时三方合并 | 可选的 `moc` 二进制，供 `commit` 动作使用；看板不依赖它 |
 | [hive-panel](https://github.com/d86e/hive-panel) | DSH 之外的独立只读看板 | 不需要装。本插件是 DSH 原生界面，独立看板仍可单独使用 |
-| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | DSH 里的常驻 supervisor + 子智能体 | 可选：提供 supervisor 状态条、暂停/恢复、按角色的并发上限设置，以及执行任务的子智能体 |
+| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | DSH 里的常驻 supervisor + 子智能体 | 可选：提供 supervisor 状态指示、暂停/恢复、按角色的并发上限设置，以及执行任务的子智能体 |
 
 ## 常见问题
 
@@ -184,7 +184,7 @@ DSH 宿主进程
 
 **看板是空的。** 先看视图里的 `initialised`。仓库不在 git 下、或还没初始化时会显示初始化按钮；已初始化但空，通常是宿主进程找不到 Hive 二进制——面板已经会自动用 `npx` 重试。按报错里的安装提示处理（或者在终端跑 `hive-tasks list --json`，把 `bins` 固定到那个可执行文件）。
 
-**智能体条显示 `hive board` 错误而不是「后台无智能体」。** board CLI 没有执行成功，条上会保留退出状态和 stderr。常见原因是 `bins.hive` 的绝对路径指向源码 checkout 里的 umbrella `hive` router，而该目录没有 `node_modules`：router 找不到 `hive-consensus`，以 127 退出且没有任何输出。在该 checkout 里跑 `npm install`，或把 `bins.hive` 指到 `hive-consensus/bin/hive.js`（`hive roles` 仍需要 router）。
+**看板像是空的、标题栏的智能体计数不可点。** `hive board` 没有执行成功；计数会把诊断信息放在提示（tooltip）里。常见原因是 `bins.hive` 的绝对路径指向源码 checkout 里的 umbrella `hive` router，而该目录没有 `node_modules`：router 找不到 `hive-consensus`，以 127 退出且没有任何输出。在该 checkout 里跑 `npm install`，或把 `bins.hive` 指到 `hive-consensus/bin/hive.js`（`hive roles` 仍需要 router）。
 
 **按钮全灰 / 提示只读。** `writable` 还是 `false`。在 profile 配置里改成 `true` 并重启 DSH。只读模式下「初始化 Hive」不可用，设置里的角色新增/删除也不可用。
 
