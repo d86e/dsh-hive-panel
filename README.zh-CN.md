@@ -51,7 +51,9 @@
 
 ## 安装
 
-`desktop` profile 归 DSH Desktop 应用管理，但应用没在运行时可以用 `dsh` CLI 装进去。请使用与桌面运行时同版本的 CLI（插件声明兼容 DSH 0.2.2-rc.5）：
+`desktop` profile 归 DSH Desktop 应用管理。请在应用退出时使用 DSH Desktop 自带的
+`dsh` 命令（与桌面运行时同版本，0.2.2-rc.5）：这个载体可以管理保留的 `desktop`
+profile，而另外通过 npm 安装的 `dsh` 会拒绝该 profile。插件声明兼容 DSH 0.2.2-rc.5：
 
 1. **完全退出 DSH Desktop。** 应用运行时 profile 无法修改。
    如果桌面应用从没打开过，先启动一次让它生成 `~/.dsh/profiles/desktop/package.json`，再退出。
@@ -164,7 +166,7 @@ DSH 宿主进程
   git: refs/hive/v1/**  +  .hive/   （唯一的状态）
 ```
 
-面板自己不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`。
+面板的 host 半不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`；浏览器半只在 `localStorage` 里记「女王提示已关闭」。
 
 ## 与 Hive 其他仓库的关系
 

@@ -62,9 +62,10 @@ the Hive CLI writes them.
 
 ## Install
 
-The `desktop` profile belongs to the DSH Desktop application, but the `dsh` CLI can
-install into it while the app is not running. Use the CLI of the same version as the
-Desktop runtime (the plugin declares compatibility with DSH 0.2.2-rc.5):
+The `desktop` profile belongs to the DSH Desktop application. With the app quit, use the
+`dsh` command installed by DSH Desktop (same runtime version, 0.2.2-rc.5): that carrier
+may manage the reserved `desktop` profile, while a separately installed npm `dsh`
+refuses it. The plugin declares compatibility with DSH 0.2.2-rc.5:
 
 1. **Quit DSH Desktop completely.** The profile cannot be modified while the app runs.
    If the Desktop app has never been opened, start it once so it creates
@@ -204,9 +205,10 @@ DSH host process
   git: refs/hive/v1/**  +  .hive/        (the only state)
 ```
 
-Nothing is stored by the plugin. Queen mode is an in-memory switch in the host process, so
-a restart ends it (fail-safe) and no Session log is ever modified. Saving role limits in
-Settings posts to `dsh-hive-runner`, which writes `.hive/limits.json` in the repository.
+The host half stores nothing. Queen mode is an in-memory switch in the host process, so a
+restart ends it (fail-safe) and no Session log is ever modified. Saving role limits in
+Settings posts to `dsh-hive-runner`, which writes `.hive/limits.json` in the repository;
+the browser half only keeps the dismissed queen notice flag in `localStorage`.
 
 ## Relationship to the other Hive projects
 

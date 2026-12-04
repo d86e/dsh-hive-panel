@@ -72,8 +72,8 @@ touch host memory.
 
 ## 4. Snapshot
 
-The snapshot is assembled from fixed CLI reads in the Session cwd and always has exactly
-these top-level fields:
+The snapshot is assembled from fixed CLI reads and file reads in the Session cwd and always
+has exactly these top-level fields:
 
 ```json
 {
@@ -130,10 +130,10 @@ these top-level fields:
   `limit` is `null` when the file has no entry — effective limits (config fallback,
   runtime counts) are exposed by the hive-runner supervisor status endpoint instead.
   A successful `roles-add` shows up here on the next poll.
-- An uninitialised repository returns the same shape with empty reads after only the
-  refs probe; `boardError` and `roles` errors are then `null`, and `roles` is
-  `{ list: [], limits: {}, error: null }`; `queen` may still be active there after an
-  explicit activation.
+- An uninitialised repository returns the same shape after only the `refs/hive/v1`
+  probe and the events read: `board` is `[]`, `tasks` is `[]`, `stats` is `null`,
+  `boardError` is `null`, and `roles` is `{ list: [], limits: {}, error: null }`;
+  `queen` may still be active there after an explicit activation.
 
 ## 5. Action envelope
 
@@ -242,15 +242,16 @@ file `.hive/roles/<name>.md` and says so on stdout.
   requires `writable: true`, otherwise `403` read-only.
 
 For every action the host builds one fixed command template. Each argument field is
-validated (id, agent, ttl, sha, ref mode, integer ranges, string length, NUL) and every
-token is single-quoted before it enters the shell seam:
+validated (id, agent, ttl, sha, verdict, mode, integer ranges, string length, NUL) and
+every token is single-quoted before it enters the shell seam:
 
 ```js
 quote(value) = "'" + String(value).replaceAll("'", "'\\''") + "'"
 command = [bin, ...argv].map(quote).join(' ')
 ```
 
-Invalid input is rejected with `400` before execution. `bins` (`hive`, `tasks`,
+In writable mode invalid input is rejected with `400` before execution; the read-only
+`403` gate runs first. `bins` (`hive`, `tasks`,
 `run`, `moc`; default executables `hive`, `hive-tasks`, `hive-run`, `moc`) come
 only from trusted host configuration and must each be a single executable token: a PATH
 name or an absolute path. The default for every key is its PATH name; a bare PATH name
