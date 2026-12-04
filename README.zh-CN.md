@@ -4,7 +4,7 @@
 
 [English](README.md) · **简体中文**
 
-**DSH Web 里的 Hive 看板与女王。** 一个会话视图，读取当前 Session 所在仓库的 Hive 状态、初始化仓库，并把目标拆成任务卡。
+**DSH Web 里的 Hive 看板与女王。** 一个会话视图，读取当前 Session 所在仓库的 Hive 状态、初始化仓库，并把目标拆成任务。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/d86e/dsh-hive-panel/ci.yml?style=for-the-badge&logo=github)](https://github.com/d86e/dsh-hive-panel/actions)
 [![npm](https://img.shields.io/npm/v/dsh-hive-panel?style=for-the-badge&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-hive-panel)
@@ -15,40 +15,45 @@
 
 ---
 
-[Hive](https://github.com/d86e/hive) 让一群 AI agent 在 git 里自我协调：任务卡、路径租约、在场看板、提交时合并，全部是仓库里的 refs 和文件。**dsh-hive-panel** 把这套状态搬进 DSH Web 的一个会话视图：不用离开 Session，就能看看板、和女王一起规划、直接对任务卡动手。
+[Hive](https://github.com/d86e/hive) 让一群智能体在 git 里自我协调：任务、路径公告（同时写入）、在场看板、提交时合并，全部是仓库里的 refs 和文件。**dsh-hive-panel** 把这套状态搬进 DSH Web 的一个会话视图：不用离开 Session，就能看看板、和女王一起规划、直接对任务动手。
 
 两半一起安装：
 
 - **host 半**运行在 DSH 进程里：把当前 Session 的仓库解析出来，读取 Hive 状态，并只通过 DSH 自己的 shell 执行层运行一份固定目录里的 Hive 命令；
 - **浏览器半**在会话里加一个 Hive（蜂群）视图。
 
-仓库永远是当前 Session 的工作目录：浏览器不传路径，也不需要按项目配置。没有额外端口、没有独立看板服务、没有第二份真相——任务卡、租约和事件都留在 git 和 `.hive/` 里，和 Hive CLI 写下的完全一致。
+仓库永远是当前 Session 的工作目录：浏览器不传路径，也不需要按项目配置。没有额外端口、没有独立看板服务、没有第二份真相——任务、认领和事件都留在 git 和 `.hive/` 里，和 Hive CLI 写下的完全一致。
 
 ## 能做什么
 
 | 能力 | 说明 |
 | --- | --- |
-| **会话里的 Hive 标签页** | 按状态分列的看板（pending / claimed / done / failed）、任务卡详情和事件尾，作用域是当前 Session 的仓库 |
+| **会话里的 Hive 标签页** | 四个任务分栏（待办 / 进行中 / 已完成 / 失败）、智能体条、事件抽屉和任务详情，作用域是当前 Session 的仓库 |
 | **在标签页里初始化** | 对没初始化过的仓库执行 `hive init`，立刻可用 |
-| **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：负责规划与协调，把目标拆成每张都带验收命令的细粒度任务卡，再排序、监督、审查和汇报——不写代码。`/queen off` 退出，`/queen on`（或面板动作）重新进入 |
-| **任务卡动作** | 认领、完成、失败、重试、续租、跑一轮等，都从正在看的那张卡上发起 |
-| **Runner 状态条** | 装了 [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 时，顶部显示每个仓库的 supervisor 状态（空闲 / 运行 / 暂停）、在飞 worker 数，并能暂停/恢复 |
-| **默认只读** | 开箱即看是安全的；写操作需要显式打开 |
+| **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：负责规划与协调，把目标拆成每条都带验收命令的细粒度任务，再排序、监督、审查和汇报——不写代码。工具栏徽标显示女王是否已接管。`/queen off` 退出，`/queen on` 或提示里的「让女王接管」重新进入 |
+| **任务动作** | 在任务详情里认领、完成、标记失败、重试、删除；在工具栏新建任务、给女王设目标、暂停/恢复认领 |
+| **任务详情** | ID、角色、状态和文件范围，以及最近一次执行：输出、「同时写入」公告和读取的经验条数。**打开智能体对话** 在 DSH 能跳转时直接切到该智能体的会话 |
+| **设置** | 工具栏齿轮打开按角色的并发上限（0–999，0 表示暂停该角色；需要 `dsh-hive-runner`）和角色管理（新增角色可带适配器、模型和职责描述；可删除角色） |
+| **Supervisor 状态** | 装了 [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 时，工具栏显示当前仓库的 supervisor 状态（空闲 / 运行中 / 退避 / 已暂停）、运行中的智能体数，暂停时可点「恢复」 |
+| **默认只读** | 开箱即看是安全的；写操作（包括设置里的写入）需要显式打开 |
 
 ## 环境要求
 
 - DSH Web，`desktop`（或 `web`）profile，版本 0.2.2-rc.5——插件声明的兼容版本。
 - Node 22.19 或更新（DSH 运行时）。
 - Hive 命令行包：[`@d86e/hive`](https://github.com/d86e/hive) 与
-  [hive-tasks](https://github.com/d86e/hive-tasks)。`hive-runner` 和
-  `merge-on-commit` 是可选的。面板默认用 PATH 名调用，找不到时自动退到 `npx`（见[配置](#配置)）。
-- [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 可选：装了才有常驻 supervisor 和状态条。
+  [hive-tasks](https://github.com/d86e/hive-tasks)。女王的目标规划还需要 `hive-run`
+  （由 [hive-runner](https://github.com/d86e/hive-runner) 包提供）；`merge-on-commit`
+  是可选的（`moc` 提交动作）。面板默认用 PATH 名调用，找不到时自动退到 `npx`
+  （见[配置](#配置)）。
+- [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 可选：提供常驻 supervisor、
+  supervisor 状态条和按角色的并发上限设置。
 
 ## 安装
 
 `desktop` profile 归 DSH Desktop 应用管理，但应用没在运行时可以用 `dsh` CLI 装进去。请使用与桌面运行时同版本的 CLI（插件声明兼容 DSH 0.2.2-rc.5）：
 
-1. **完全退出 DSH Desktop。** 应用运行时 profile 是被锁住的。
+1. **完全退出 DSH Desktop。** 应用运行时 profile 无法修改。
    如果桌面应用从没打开过，先启动一次让它生成 `~/.dsh/profiles/desktop/package.json`，再退出。
 
 2. **把插件装进 profile。** `dsh` 和 `pnpm` 需要在 PATH 上；
@@ -74,7 +79,7 @@
 
 ```diff
   "dependencies": {
-+    "dsh-hive-panel": "^0.1.8",
++    "dsh-hive-panel": "^0.2.3",
   },
   "dsh": {
     "profile": {
@@ -96,8 +101,8 @@ cd ~/.dsh/profiles/desktop && pnpm install
 1. **安装**插件并重启 DSH（见上）。
 2. **开会话**：在要协调的 git 仓库里开一个 Session。会话的 cwd 就是仓库，面板不会问你要路径。
 3. **打开 Hive 视图**。仓库还没初始化时，点「初始化 Hive」，它会写入角色文件、钩子和协调 refs——需要先打开写权限（见[配置](#配置)）。
-4. **进入女王模式**：初始化成功、或对已初始化的仓库打开视图，会把当前会话标记为女王；它只规划、只拆卡，不改代码。直接在对话里说目标，或者点「给女王下目标」，先预览计划、确认后写入任务卡。
-5. **用看板干活**：任务卡出现在对应分栏；点开卡片看详情和该状态可用的动作。装了 `dsh-hive-runner` 时，顶部状态条显示各仓库的 supervisor 状态，可以直接暂停/恢复。
+4. **进入女王模式**：初始化成功、或对已初始化的仓库打开视图，会把当前会话标记为女王；它只规划、只拆任务，不改代码。若提示显示未接管（`/queen off` 过，或 `autoQueen: false`），点「让女王接管」。直接在对话里说目标，或者点「给女王设目标」，先预览计划、确认后写入任务；目标对话框的「最大任务数」默认 50，`0` 表示不限。
+5. **用看板干活**：任务出现在对应分栏；点开任务看详情、最近一次执行和该状态可用的动作。工具栏的齿轮打开**设置**：按角色的并发上限（需要 `dsh-hive-runner`）以及新增/删除角色。装了 `dsh-hive-runner` 时，工具栏还会显示当前仓库的 supervisor 状态，暂停时可点「恢复」。
 6. `/queen off` 让会话回到普通编码模式；Hive 视图照常工作。
 
 ## 配置
@@ -121,12 +126,15 @@ cd ~/.dsh/profiles/desktop && pnpm install
 
 | 配置项 | 默认 | 含义 |
 | --- | --- | --- |
-| `autoQueen` | `true` | 对已初始化的仓库打开视图时自动让当前会话成为女王。设为 `false` 时只能用 `/queen on` 或面板动作手动进入 |
-| `writable` | `false` | 是否允许写动作（init、add、claim、done、fail、mode……）。关闭时看板仍可读，写动作被隐藏或拒绝 |
+| `autoQueen` | `true` | 快照看到已初始化的仓库时自动让当前会话成为女王。设为 `false` 时只能用 `init`、`/queen on` 或「让女王接管」手动进入 |
+| `writable` | `false` | 是否允许写动作（init、add、plan、claim、done、fail、retry、remove、mode、roles-add、roles-remove……）。关闭时看板仍可读，写动作被隐藏或拒绝 |
 | `bins.hive` | PATH 上的 `hive` | `hive` 可执行文件：PATH 名或绝对路径。找不到时用 `npx -y -p @d86e/hive -p hive-consensus -p hive-tasks -p hive-runner -p merge-on-commit hive` 重试 |
 | `bins.tasks` | PATH 上的 `hive-tasks` | `hive-tasks` 可执行文件；npx 回退 `-p hive-tasks` |
-| `bins.run` | PATH 上的 `hive-run` | `hive-run` 可执行文件（跑一轮动作）；npx 回退 `-p hive-runner` |
+| `bins.run` | PATH 上的 `hive-run` | `hive-run` 可执行文件：女王的目标规划（`hive-run plan`）和 `run` 动作；npx 回退 `-p hive-runner` |
 | `bins.moc` | PATH 上的 `moc` | `moc` 可执行文件（merge-on-commit）；npx 回退 `-p merge-on-commit` |
+
+另外还接受两个可选的超时上限：`timeoutMs`（单次快照读取，默认 30000）和
+`actionTimeoutMs`（单次动作，默认 1800000）。
 
 **先 PATH，再 npx。** 默认值就是上面的 PATH 名，所以用 `npm i -g` 装过的机器不需要任何配置。
 DSH 宿主进程通常拿不到你 shell 的 PATH，这时宿主会把同一条命令用 `npx -y -p <包> ...` 重试一次，
@@ -139,7 +147,7 @@ DSH 宿主进程通常拿不到你 shell 的 PATH，这时宿主会把同一条�
 ```
 DSH Web（浏览器）
   会话视图
-   └── Hive / 蜂群 标签页 ──── 看板 · 任务卡 · 事件 · Runner 状态条
+   └── Hive / 蜂群 标签页 ──── 看板 · 智能体 · 任务详情 · 事件 · 设置
              │
              │ 同源请求，由 DSH Session 认证
              ▼
@@ -156,19 +164,19 @@ DSH 宿主进程
   git: refs/hive/v1/**  +  .hive/   （唯一的状态）
 ```
 
-插件自己不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志。
+面板自己不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`。
 
 ## 与 Hive 其他仓库的关系
 
 | 仓库 | 作用 | 与本面板的关系 |
 | --- | --- | --- |
-| [hive](https://github.com/d86e/hive) | 统一入口：init、roles、tasks、run、board、commit、doctor | 面板通过它执行 `hive init` 和看板读取 |
-| [hive-tasks](https://github.com/d86e/hive-tasks) | 带依赖、优先级、验收命令的任务卡 | 看板展示、动作操作的就是这些卡 |
-| [hive-consensus](https://github.com/d86e/hive-consensus) | 路径租约、在场看板、冻结模式、共享经验 | 认领/续租和标签页里的看板来自它 |
-| [hive-runner](https://github.com/d86e/hive-runner) | 每次调用跑一轮执行（`hive-run --once`） | 配置了二进制时，「跑一轮」动作会调用它 |
-| [merge-on-commit](https://github.com/d86e/merge-on-commit) | 提交时三方合并 | 可选的 `moc` 二进制，看板不依赖它 |
+| [hive](https://github.com/d86e/hive) | 统一入口：init、roles、tasks、run、board、commit、doctor | 面板通过它执行 `hive init`、看板读取和角色命令 |
+| [hive-tasks](https://github.com/d86e/hive-tasks) | 带依赖、优先级、验收命令的任务 | 看板展示、动作操作的就是这些任务 |
+| [hive-consensus](https://github.com/d86e/hive-consensus) | 路径公告（同时写入）、在场看板、冻结模式、共享经验 | 标签页里的在场看板和「同时写入」公告来自它 |
+| [hive-runner](https://github.com/d86e/hive-runner) | 每次调用跑一轮执行（`hive-run --once`），也提供目标规划器（`hive-run plan`） | 女王的目标规划和 `run` 动作在配置后调用它 |
+| [merge-on-commit](https://github.com/d86e/merge-on-commit) | 提交时三方合并 | 可选的 `moc` 二进制，供 `commit` 动作使用；看板不依赖它 |
 | [hive-panel](https://github.com/d86e/hive-panel) | DSH 之外的独立只读看板 | 不需要装。本插件是 DSH 原生界面，独立看板仍可单独使用 |
-| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | DSH 里的常驻 supervisor + subagent worker | 可选：提供 Runner 状态条和暂停/恢复 |
+| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | DSH 里的常驻 supervisor + 子智能体 | 可选：提供 supervisor 状态条、暂停/恢复、按角色的并发上限设置，以及执行任务的子智能体 |
 
 ## 常见问题
 
@@ -178,15 +186,15 @@ DSH 宿主进程
 
 **智能体条显示 `hive board` 错误而不是「后台无智能体」。** board CLI 没有执行成功，条上会保留退出状态和 stderr。常见原因是 `bins.hive` 的绝对路径指向源码 checkout 里的 umbrella `hive` router，而该目录没有 `node_modules`：router 找不到 `hive-consensus`，以 127 退出且没有任何输出。在该 checkout 里跑 `npm install`，或把 `bins.hive` 指到 `hive-consensus/bin/hive.js`（`hive roles` 仍需要 router）。
 
-**按钮全灰 / 提示只读。** `writable` 还是 `false`。在 profile 配置里改成 `true` 并重启 DSH。只读模式下「初始化 Hive」也不可用。
+**按钮全灰 / 提示只读。** `writable` 还是 `false`。在 profile 配置里改成 `true` 并重启 DSH。只读模式下「初始化 Hive」不可用，设置里的角色新增/删除也不可用。
 
 **提示连接断开或拿不到快照。** 面板从 Session 解析仓库：保持 Session 活着，或重新打开冷会话，让记录的工作目录可读。仍然失败就看 DSH 日志，并确认插件版本与安装的 DSH（0.2.2-rc.5）匹配。
 
 **还需要装独立的 `hive-panel` 吗？** 不需要。那是 DSH 之外的独立看板；本插件读同一份 refs 和文件，并额外提供 DSH 允许的动作。
 
-**它会往我的仓库里写东西吗？** 只写你触发的命令——例如初始化会写入 Hive 的角色文件、钩子和 refs，和 Hive CLI 的行为一致。女王模式不存任何东西。
+**它会往我的仓库里写东西吗？** 只写你触发的动作——例如初始化会写入 Hive 的角色文件、钩子和 refs，和 Hive CLI 的行为一致；设置里保存角色并发上限由 `dsh-hive-runner` 写入 `.hive/limits.json`。女王模式不存任何东西。
 
-**多个会话能同时用吗？** 能。每个会话只作用于自己的工作目录，女王模式只影响初始化该仓库的那个会话。
+**多个会话能同时用吗？** 能。每个会话只作用于自己的工作目录。女王模式按会话隔离：任何打开已初始化仓库的会话都会自动进入，除非该会话 `/queen off` 过，或配置了 `autoQueen: false`。
 
 ## 安全
 
@@ -200,10 +208,11 @@ DSH 宿主进程
 
 ```bash
 npm run check      # 入口语法检查 + 离线验证
+npm test           # 等同 npm run check
 npm pack --dry-run # 检查发布内容
 ```
 
-`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 34 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、只读语义、响应契约、冷会话和女王生命周期。不会启动或重启任何 DSH 进程。
+`scripts/verify.mjs` 在 Cordis 形状的 shim 上跑 34 项检查：路由注册、Session cwd 解析、sandbox 策略、动作白名单与转义、快照 `lastRun`/`roles` 契约、只读语义、响应契约、冷会话、女王生命周期，以及 PATH → npx 回退。不会启动或重启任何 DSH 进程。
 
 浏览器 bundle `lib/client.js` 是生成物：改完 `src/` 后跑 `node scripts/build-client.mjs`。线上协议见 [SPEC.md](SPEC.md)，实现说明和 DSH 实测证据见 [docs/DESIGN.md](docs/DESIGN.md)。
 

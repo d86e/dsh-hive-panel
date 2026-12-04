@@ -1,6 +1,6 @@
 # dsh-hive-panel — protocol specification
 
-Status: 0.1.0, verified against DSH 0.2.2-rc.5.
+Status: 0.3.0, verified against DSH 0.2.2-rc.5.
 
 This document is normative for the browser/host contract of the plugin. It is written
 for maintainers: user documentation is [README.md](README.md) and
@@ -39,7 +39,8 @@ Every request carries a `sessionId`. The browser never sends a filesystem path.
 
 1. Live Session: `ctx.sessions.get(sessionId)` then
    `ctx.workingDirectory.get(session)` gives the effective cwd (including a `cd`).
-2. Cold Session: `ctx.get('sessionPersistence').stat(sessionId).header.cwd` gives the
+2. Cold Session: `ctx.get('sessionPersistence').stat(sessionId).header.cwd` (falling
+   back to `ctx.workingDirectory.defaultDirectory` when the header has no cwd) gives the
    project recorded at creation; a later `cd` is not visible until the Session resumes.
 3. Neither: `400`, code `hive/session-unknown`.
 
@@ -64,7 +65,7 @@ Requests:
 | `POST ?op=action&name=<action>&sessionId=<id>` with a JSON body | `200` action envelope (§5) |
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 | wrong method | `405` |
-| invalid JSON body | `400` |
+| invalid JSON body (op=action) | `400 { ok:false, code:2, stdout:'', stderr:'hive/invalid-body: …' }` |
 
 `name=queen-on` and `name=queen-off` are accepted in read-only mode because they only
 touch host memory.
@@ -79,10 +80,10 @@ these top-level fields:
   "at": "2026-12-04T00:00:00.000Z",
   "repo": "/abs/repo",
   "initialised": true,
-  "mode": "free",
-  "board": {},
+  "mode": { "mode": "free", "reason": "", "since": null },
+  "board": [],
   "boardError": null,
-  "tasks": {},
+  "tasks": [],
   "stats": {},
   "events": [],
   "writable": false,
@@ -98,7 +99,19 @@ these top-level fields:
 ```
 
 - `initialised` — `refs/hive/v1` exists in the repository (a refs probe), not a guess.
-- `board`, `tasks`, `stats` — parsed JSON from the configured Hive binaries.
+- `mode` — the parsed `refs/hive/v1/mode` document (`{ v, mode, reason, since }`), for
+  example `{ "mode": "free" }`; `{ "mode": "free" }` when the ref cannot be read or
+  parsed.
+- `board`, `stats` — parsed JSON from the configured Hive binaries; `board` stays `[]`
+  when the read fails and `stats` is `null` when the read yields no JSON.
+- `tasks` — the parsed `hive-tasks list --json` array. Every task object is passed through
+  with one added field, `lastRun`: `null`, or the record read from
+  `<cwd>/.hive/runs/<id>.json` shaped
+  `{ cardId, agent, startedAt, endedAt, status, output, exitCode?, commit?, sessionId?,
+  agentName?, overlaps?, lessons? }`. `status` is `done`, `failed` or `running`;
+  `overlaps` are hive-consensus announcements from other agents writing the same paths;
+  `lessons` is the worker's memory-recall summary. The optional fields are omitted on
+  legacy records, and a missing, malformed or unsafe record degrades to `null`.
 - `boardError` — `null` when `hive board --json` ran and returned a JSON array;
   otherwise a one-line diagnostic naming the failure ("did not run", timeout, exit
   status with the CLI stderr, or malformed JSON). `board` stays `[]` in that case,
@@ -128,12 +141,14 @@ these top-level fields:
 { "ok": true, "code": 0, "stdout": "", "stderr": "" }
 ```
 
-- A nonzero CLI exit maps to `ok:false` with the same envelope and the CLI's exit code.
-- Host-side failures (unknown action, invalid argument, unknown Session, missing queen
-  controller) use `code: 2` and start `stderr` with a stable `hive/<code>: ` prefix,
-  e.g. `hive/session-unknown: no live or stored Session "…"`,
-  `hive/unknown-action: …`, `hive/invalid-argument: …`. Queen actions therefore only
-  fail with `400` when the Session cannot be resolved.
+- A nonzero CLI exit maps to `ok:false` with the same envelope, the CLI's exit code and
+  HTTP `400`.
+- Host-side failures (unknown action, invalid argument, unknown Session) use `code: 2`
+  and start `stderr` with a stable `hive/<code>: ` prefix, e.g.
+  `hive/session-unknown: no live or stored Session "…"`, `hive/unknown-action: …`,
+  `hive/invalid-argument: …`. The two host-memory queen actions never spawn a command:
+  they fail with `400` only when the Session cannot be resolved, and with
+  `500 hive/queen-unavailable` when the queen controller is missing.
 - In read-only mode a mutating action returns `403` with
   `{ ok:false, code:2, stdout:'', stderr:'read-only: hive-panel writable=false' }` and
   spawns nothing.
@@ -141,8 +156,12 @@ these top-level fields:
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry renew mode learn recall verdict run
-commit doctor roles-add roles-remove remove` plus the host-memory actions `queen-on`
-and `queen-off`.
+commit doctor roles-add roles-remove remove` (18 allowlisted actions) plus the
+host-memory actions `queen-on` and `queen-off` (20 names in the `op=actions` catalog).
+`plan` is the only action that sends `--max-cards`: the host builds
+`hive-run plan --goal <goal> --max-cards <n>`, with `n` defaulting to 50; `0` means
+no limit and is forwarded unchanged, and `apply: true` appends `--apply` for the
+write pass.
 
 ### 6.1 `roles-add`
 
@@ -186,13 +205,13 @@ Maps to `hive tasks rm <id>` in the Session cwd: the `hive` router forwards `tas
 hive-tasks (`bin: 'hive'`, argv `['tasks', 'rm', <id>]`), through the same shell seam.
 
 - `id` (required) — `^[a-z0-9][a-z0-9-]{1,63}$`. The rule is deliberately stricter than
-  the general card id space (`ID_RE`) because this action is destructive.
-- `--force` is never sent. A claimed card is refused by the CLI (exit `2`, stderr
+  the general task id space (`ID_RE`) because this action is destructive.
+- `--force` is never sent. A claimed task is refused by the CLI (exit `2`, stderr
   `task … is claimed by …; release or reopen it first, or use --force`), and the CLI
   stderr reaches the panel unchanged as `ok:false, code:2`. A second delete reports
   `no such task` the same way: the action never silently succeeds twice.
 - Success: `200 { ok:true, code:0, stdout:"<id>  deleted  [<state>]  <title>\n", stderr:"" }`.
-  The card disappears from the next snapshot poll. Mutating action: requires
+  The task disappears from the next snapshot poll. Mutating action: requires
   `writable: true`, otherwise `403` read-only.
 
 ### 6.3 `roles-remove`
@@ -214,7 +233,7 @@ file `.hive/roles/<name>.md` and says so on stdout.
   `hive roles: role "<name>" not found in .hive/roles.yaml` on stderr, returned
   unchanged as `{ ok:false, code:2, stdout:"", stderr:<that text> }`.
 - The host does not pre-check in-flight work or limits: `hive roles rm` itself does not
-  inspect cards, so deletion succeeds while cards still name the role (they keep their
+  inspect tasks, so deletion succeeds while tasks still name the role (they keep their
   `role` field; the supervisor simply has no definition/limit entry for it). A stale
   `<role>` key can remain in `.hive/limits.json`; this action does not edit that file.
 - Success: `200 { ok:true, code:0, stdout:"removed role <name> from .hive/roles.yaml\n
@@ -231,12 +250,15 @@ quote(value) = "'" + String(value).replaceAll("'", "'\\''") + "'"
 command = [bin, ...argv].map(quote).join(' ')
 ```
 
-Invalid input is rejected with `400` before execution. `bins` (hive, hive-tasks,
-hive-run, moc) come only from trusted host configuration and must each be a single
-executable token: a PATH name or an absolute path. The default for every key is its
-PATH name; a bare default that the shell cannot resolve is retried once as
-`npx -y -p <published package> ... <bin>`, and a configured absolute path is never
-replaced. When both attempts fail, the error carries an install hint.
+Invalid input is rejected with `400` before execution. `bins` (`hive`, `tasks`,
+`run`, `moc`; default executables `hive`, `hive-tasks`, `hive-run`, `moc`) come
+only from trusted host configuration and must each be a single executable token: a PATH
+name or an absolute path. The default for every key is its PATH name; a bare PATH name
+that the shell cannot resolve is retried once as
+`npx -y -p <published package> ... <bin>` (`hive` installs the whole toolchain so the
+router can resolve its cores), and a configured absolute path is never replaced. When
+both attempts fail, the error carries an install hint naming the package set and the
+`bins.<key>` to set.
 
 ## 7. Execution
 
@@ -246,7 +268,7 @@ Every command runs through DSH's shell seam:
 const request = {
   command,
   workdir: cwd,
-  timeoutMs: 30_000,
+  timeoutMs,                 // 15 s git probe · 30 s snapshot read · 30 min action
   stdoutMaxBytes: 4 * 1024 * 1024,
   signal: request.signal,
 }
@@ -254,6 +276,11 @@ request.sandboxPolicy = ctx.sandboxPolicy.resolve({ session })
 const spec = ctx.shell.resolve(request)
 const result = await (await ctx.shell.execute(spec)).result()
 ```
+
+Bounds: the `refs/hive/v1` and `mode` git probes use 15000 ms, snapshot CLI reads
+30000 ms and one action 30 minutes; `stdoutMaxBytes` is 4 MiB. `timeoutMs` overrides
+the snapshot read bound and `actionTimeoutMs` the action bound; the probe bound is
+fixed.
 
 No `node:child_process` fallback exists: if `ctx.shell` is missing, `apply` throws
 instead of bypassing the Session sandbox policy, credential scrubbing, timeout, output
@@ -285,6 +312,12 @@ Deactivation:
 Configuration: `autoQueen` on the plugin entry config, default `true`; when `false`
 snapshots never auto-activate and only `init` / `queen-on` / `/queen on` activate.
 
+Runner registration: every successful activation (auto, `init`, `queen-on` /
+`/queen on`) also registers the Session id with the resident supervisor when one is
+mounted (`ctx.get('hiveSupervisor').setQueenSession(id)`). Registration is in-memory and
+idempotent and is repeated on every snapshot, so a plugin restart restores it; the
+supervisor then parents task workers to that conversation.
+
 Injection: a system-prompt section `hive:queen` (order 520) that renders text only for
 the marked Session and an empty string for every other Session, evaluated on each prompt
 assembly. It does not enter the conversation history.
@@ -292,7 +325,7 @@ assembly. It does not enter the conversation history.
 Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file" label
 naming the absolute source path, capped at 16384 characters and marked `[truncated]`
 when cut; a built-in fallback is labelled when the file is missing. The fallback and the
-exit hint both carry the coordinator contract (fine-grained cards, acceptance commands,
+exit hint both carry the coordinator contract (fine-grained tasks, acceptance commands,
 supervise/review/report, `hive-queen` skill) and never grant code-writing.
 
 ## 9. Security invariants
@@ -306,7 +339,8 @@ supervise/review/report, `hive-queen` skill) and never grant code-writing.
 
 ## 10. Compatibility
 
-Host APIs used: `connection.fetch.register`, `sessions`, `workingDirectory`,
-`shell`, `systemPrompt.section`, `commands.register`, `agents`. `sandboxPolicy`
-and `sessionPersistence` are optional and read through `ctx.get`. A DSH upgrade can
-change any of these: re-run `npm run check` against the installed DSH before releasing.
+Host APIs used: `connection.fetch.register`, `sessions`, `workingDirectory`, `shell`,
+`systemPrompt.section`, `commands.register` (and `agents` in the inject list), plus
+`ctx.effect` and `ctx.on('agent/disposed')`. `sandboxPolicy`, `sessionPersistence`
+and `hiveSupervisor` are optional and read through `ctx.get`. A DSH upgrade can change
+any of these: re-run `npm run check` against the installed DSH before releasing.

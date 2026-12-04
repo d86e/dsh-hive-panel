@@ -1,3 +1,9 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is
+based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
@@ -23,6 +29,11 @@
 
 - README, README.zh-CN, SPEC, SECURITY, docs/DESIGN.md and docs/QUEEN-ACTIVATION.md
   describe the new cap and the coordinator contract.
+- README, README.zh-CN and SPEC are aligned with the 0.3.0 code: task/agent terminology,
+  the task details (last run output, "Also writing" overlaps, lessons, Open agent chat),
+  the per-role concurrency settings, the supervisor indicator, the current profile
+  install example, and the snapshot/action/execution contract (mode object, lastRun,
+  roles, npx fallback, timeouts, queen registration).
 
 ## [0.2.3] - 2026-12-04
 
@@ -136,22 +147,17 @@
   errors, and the task cap is labelled "Max tasks".
 - The panel mirrors the standalone board: inlined supervisor, settings gear in the toolbar,
   pause as a toolbar action, simplified menu and unified icons.
-
-### Fixed
-
-- Settings action button alignment.
-- 25 checks now cover the roles snapshot view, roles-add and the remove allowlist.
-
-## [Unreleased]
-
-### Added
-
 - `remove` panel action: deletes a task card through `hive tasks rm <id>` (the hive
   router forwards `tasks` to hive-tasks) with a strict lowercase card-id check
   (`^[a-z0-9][a-z0-9-]{1,63}$`) and no `--force`. The CLI stderr reaches the panel
   unchanged: a claimed card's refusal, and a second delete's "not found", both keep
   `ok:false, code:2` plus that stderr. The shared renderer's drawer exposes the action
   as a red button with a second confirmation. `lib/client.js` rebuilt.
+
+### Fixed
+
+- Settings action button alignment.
+- 25 checks now cover the roles snapshot view, roles-add and the remove allowlist.
 
 ### Published
 
@@ -164,12 +170,6 @@
 - The queen notice can be dismissed permanently per repository (kept in the browser's
   localStorage); the notice no longer carries a `/queen off` button, and the exit
   instructions moved into the view's `...` menu. Browser bundle rebuilt.
-
-# Changelog
-
-All notable changes to this project are documented in this file. The format is
-based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
-adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Published
 

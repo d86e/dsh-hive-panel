@@ -5,7 +5,7 @@
 **English** · [简体中文](README.zh-CN.md)
 
 **A Hive board and a queen inside DSH Web.** One conversation view that reads the Hive
-state of the Session's repository, initialises it, and turns a goal into task cards.
+state of the Session's repository, initialises it, and turns a goal into tasks.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/d86e/dsh-hive-panel/ci.yml?style=for-the-badge&logo=github)](https://github.com/d86e/dsh-hive-panel/actions)
 [![npm](https://img.shields.io/npm/v/dsh-hive-panel?style=for-the-badge&logo=npm&color=cb3837)](https://www.npmjs.com/package/dsh-hive-panel)
@@ -16,10 +16,10 @@ state of the Session's repository, initialises it, and turns a goal into task ca
 
 ---
 
-[Hive](https://github.com/d86e/hive) coordinates a swarm of coding agents inside git: task
-cards, path leases, a presence board and a commit-time merge, all as refs and files in the
+[Hive](https://github.com/d86e/hive) coordinates a swarm of coding agents inside git: tasks,
+path announcements, a presence board and a commit-time merge, all as refs and files in the
 repository itself. **dsh-hive-panel** brings that state into DSH Web as one conversation
-view, so you can watch the board, plan with a queen and act on cards without leaving the
+view, so you can watch the board, plan with a queen and act on tasks without leaving the
 Session.
 
 Two halves install together:
@@ -30,19 +30,21 @@ Two halves install together:
 
 The repository is always the Session's working directory: the browser never sends a path
 and nothing is configured per project. There is no extra port, no sidecar dashboard and no
-second source of truth — every card, lease and event stays in git and `.hive/`, exactly as
+second source of truth — every task, claim and event stays in git and `.hive/`, exactly as
 the Hive CLI writes them.
 
 ## What you get
 
 | Capability | What it means |
 | --- | --- |
-| **A Hive tab in the conversation** | Board lanes (pending, claimed, done, failed), card details and the event tail, scoped to the Session's repository |
+| **A Hive tab in the conversation** | The board lanes (pending, claimed, done, failed), the agents strip, the event drawer and task details, scoped to the Session's repository |
 | **Initialise from the tab** | Run `hive init` on an uninitialised repository and start using it immediately |
-| **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and coordinates, splits goals into fine-grained cards that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. `/queen off` exits; `/queen on` (or the panel action) re-enters |
-| **Card actions** | Claim, complete, fail, retry, renew, run a round and more — from the card you are looking at |
-| **Runner strip** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, per-repository supervisor state (idle, running, paused), live worker counts and pause/resume |
-| **Read-only by default** | Watching the board is safe out of the box; mutations are opt-in |
+| **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and coordinates, splits goals into fine-grained tasks that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. A header badge shows whether the Queen is active. `/queen off` exits; `/queen on` or the **Let the Queen take over** button re-enters |
+| **Task actions** | Claim, complete, fail, retry and delete a task from its details; create tasks, ask the Queen for a task plan and pause or resume claiming from the toolbar |
+| **Task details** | ID, role, state and file scope, plus the last run: output, the **Also writing** overlap announcements and the lessons read. **Open agent chat** jumps to that worker's conversation when DSH can navigate to it |
+| **Settings** | The toolbar gear opens per-role concurrency limits (0–999, 0 pauses the role; needs `dsh-hive-runner`) and role management (add a role with adapter, model and responsibilities; delete a role) |
+| **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count, and **Resume** while paused |
+| **Read-only by default** | Watching the board is safe out of the box; mutations (including settings writes) are opt-in |
 
 ## Requirements
 
@@ -50,11 +52,13 @@ the Hive CLI writes them.
   plugin declares compatibility with.
 - Node 22.19 or newer (the DSH runtime).
 - The Hive CLI packages: [`@d86e/hive`](https://github.com/d86e/hive) and
-  [hive-tasks](https://github.com/d86e/hive-tasks). `hive-runner` and `merge-on-commit`
-  are optional. The panel runs them by their PATH names and retries through `npx` when
-  one is not on the shell PATH (see [Configuration](#configuration)).
+  [hive-tasks](https://github.com/d86e/hive-tasks). The goal planner additionally needs
+  `hive-run`, which the [hive-runner](https://github.com/d86e/hive-runner) package
+  publishes; `merge-on-commit` is optional (the `moc` commit action). The panel runs
+  these by their PATH names and retries through `npx` when one is not on the shell PATH
+  (see [Configuration](#configuration)).
 - [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is optional; it adds the
-  resident supervisor and its status strip.
+  resident supervisor, the supervisor indicator and the per-role concurrency settings.
 
 ## Install
 
@@ -62,7 +66,7 @@ The `desktop` profile belongs to the DSH Desktop application, but the `dsh` CLI 
 install into it while the app is not running. Use the CLI of the same version as the
 Desktop runtime (the plugin declares compatibility with DSH 0.2.2-rc.5):
 
-1. **Quit DSH Desktop completely.** The profile is locked while the app runs.
+1. **Quit DSH Desktop completely.** The profile cannot be modified while the app runs.
    If the Desktop app has never been opened, start it once so it creates
    `~/.dsh/profiles/desktop/package.json`, then quit it.
 
@@ -90,7 +94,7 @@ trailing comma only when another entry follows.
 
 ```diff
   "dependencies": {
-+    "dsh-hive-panel": "^0.1.8",
++    "dsh-hive-panel": "^0.2.3",
   },
   "dsh": {
     "profile": {
@@ -123,13 +127,17 @@ restarts with `dsh web` instead of the desktop app.
    needs writes enabled (see [Configuration](#configuration)).
 4. **Become the queen.** A successful initialisation — or opening the view on a
    repository that is already initialised — marks the current Session as the queen: it
-   plans and coordinates, splits work into fine-grained cards that each carry an acceptance
+   plans and coordinates, splits work into fine-grained tasks that each carry an acceptance
    command, and orders, supervises, reviews and reports; it never edits code or commits.
-   Tell it a goal in the conversation, or use **Give the queen a goal**, preview the plan
-   and write the cards.
-5. **Work the board.** Cards appear in their lanes; open one to see details and the actions
-   available for its state. If `dsh-hive-runner` is installed, its strip at the top shows
-   each repository's supervisor state and lets you pause or resume it.
+   If the notice is inactive (after `/queen off`, or with `autoQueen: false`), click
+   **Let the Queen take over**. Tell it a goal in the conversation, or click
+   **Set the Queen a goal**, preview the plan and write the tasks. The goal dialog's
+   **Max tasks** field defaults to 50; `0` means no limit.
+5. **Work the board.** Tasks appear in their lanes; open one to see its details, its last
+   run and the actions available for its state. The gear opens **Settings**: per-role
+   concurrency limits (with `dsh-hive-runner` installed) and adding or deleting roles.
+   If `dsh-hive-runner` is installed, the toolbar also shows this repository's supervisor
+   state and a **Resume** button while it is paused.
 6. `/queen off` returns the Session to normal coding; the Hive view keeps working.
 
 ## Configuration
@@ -155,12 +163,15 @@ Restart DSH after changing the config.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `autoQueen` | `true` | Make the current Session the queen automatically when the view opens on an initialised repository. Set to `false` to enter queen mode only with `/queen on` or the panel action |
-| `writable` | `false` | Allow mutating actions (init, add, claim, done, fail, mode, ...). When false the board is still readable and mutations are hidden or rejected |
+| `autoQueen` | `true` | Make the current Session the queen automatically when a snapshot sees an initialised repository. Set to `false` to enter queen mode only with `init`, `/queen on` or the **Let the Queen take over** button |
+| `writable` | `false` | Allow mutating actions (init, add, plan, claim, done, fail, retry, remove, mode, roles-add, roles-remove, ...). When false the board is still readable and mutations are hidden or rejected |
 | `bins.hive` | `hive` from PATH | `hive` executable: PATH name or absolute path. When missing, retried through `npx -y -p @d86e/hive -p hive-consensus -p hive-tasks -p hive-runner -p merge-on-commit hive` |
 | `bins.tasks` | `hive-tasks` from PATH | `hive-tasks` executable; npx fallback `-p hive-tasks` |
-| `bins.run` | `hive-run` from PATH | `hive-run` executable (the run action); npx fallback `-p hive-runner` |
+| `bins.run` | `hive-run` from PATH | `hive-run` executable: the goal planner (`hive-run plan`) and the `run` action; npx fallback `-p hive-runner` |
 | `bins.moc` | `moc` from PATH | `moc` executable (merge-on-commit hooks); npx fallback `-p merge-on-commit` |
+
+Two optional bounds are accepted as well: `timeoutMs` for one snapshot read (default
+30000) and `actionTimeoutMs` for one action (default 1800000).
 
 **PATH first, `npx` second.** The defaults are the PATH names above, so a machine with
 `npm i -g` installs works without any config. DSH's host process often does not inherit
@@ -176,7 +187,7 @@ carries an actionable hint (`npm i -g <packages>` plus the `bins.<key>` to set).
 ```
 DSH Web (browser)
   conversation view
-   └── Hive / 蜂群 tab ──── board · cards · events · runner strip
+   └── Hive / 蜂群 tab ──── board · agents · task details · events · settings
              │
              │ same-origin request, authenticated by the DSH Session
              ▼
@@ -194,19 +205,20 @@ DSH host process
 ```
 
 Nothing is stored by the plugin. Queen mode is an in-memory switch in the host process, so
-a restart ends it (fail-safe) and no Session log is ever modified.
+a restart ends it (fail-safe) and no Session log is ever modified. Saving role limits in
+Settings posts to `dsh-hive-runner`, which writes `.hive/limits.json` in the repository.
 
 ## Relationship to the other Hive projects
 
 | Project | What it does | How this panel relates |
 | --- | --- | --- |
-| [hive](https://github.com/d86e/hive) | One CLI entry point: init, roles, tasks, run, board, commit, doctor | The panel runs `hive init` and board reads through it |
-| [hive-tasks](https://github.com/d86e/hive-tasks) | Task cards with dependencies, priority and acceptance | Cards are what the board displays and the actions mutate |
-| [hive-consensus](https://github.com/d86e/hive-consensus) | Path leases, presence board, freeze mode, shared lessons | Claim/renew and the board shown in the tab come from it |
-| [hive-runner](https://github.com/d86e/hive-runner) | One execution round per invocation (`hive-run --once`) | The run action starts one round when the binary is configured |
-| [merge-on-commit](https://github.com/d86e/merge-on-commit) | Three-way merge at commit time | Optional `moc` binary; not required for the board |
+| [hive](https://github.com/d86e/hive) | One CLI entry point: init, roles, tasks, run, board, commit, doctor | The panel runs `hive init`, the board-read commands and the role commands through it |
+| [hive-tasks](https://github.com/d86e/hive-tasks) | Tasks with dependencies, priority and acceptance | The board displays these tasks and the actions mutate them |
+| [hive-consensus](https://github.com/d86e/hive-consensus) | Path announcements (concurrent writers), presence board, freeze mode, shared lessons | The presence board and the **Also writing** overlap announcements shown in the tab come from it |
+| [hive-runner](https://github.com/d86e/hive-runner) | One execution round per invocation (`hive-run --once`) and the goal planner (`hive-run plan`) | The goal planner and the `run` action use `hive-run` when it is configured |
+| [merge-on-commit](https://github.com/d86e/merge-on-commit) | Three-way merge at commit time | Optional `moc` binary for the `commit` action; not required for the board |
 | [hive-panel](https://github.com/d86e/hive-panel) | Standalone read-only board outside DSH | Not needed. This plugin is the DSH-native surface; the standalone board can still be used separately |
-| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | Resident supervisor + subagent workers in DSH | Optional: adds the Runner strip and pause/resume |
+| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | Resident supervisor + subagent workers in DSH | Optional: adds the supervisor indicator, resume, the per-role concurrency settings and the workers that execute tasks |
 
 ## FAQ
 
@@ -230,7 +242,7 @@ output. Either run `npm install` in that checkout or point `bins.hive` at
 
 **Every button is disabled or the view says read-only.** `writable` is still `false`.
 Set it to `true` in the profile config and restart DSH. Read-only mode also disables the
-initialise button.
+initialise button and every settings write (role add/remove).
 
 **"Connection lost" or no snapshot.** The panel resolves the repository from the Session.
 Keep a live Session open, or reopen the cold Session so its recorded working directory can
@@ -240,12 +252,14 @@ installed DSH (0.2.2-rc.5).
 **Do I need the standalone `hive-panel`?** No. That project is a separate board served
 outside DSH. This plugin reads the same refs and files and adds the actions DSH allows.
 
-**Does it write anything into my repository?** Only the commands you trigger — for
-example initialisation writes the Hive role files, hooks and refs, exactly as the Hive CLI
-does. Queen mode stores nothing.
+**Does it write anything into my repository?** Only the actions you trigger — for example
+initialisation writes the Hive role files, hooks and refs, exactly as the Hive CLI does,
+and saving role limits in Settings is written by `dsh-hive-runner` to
+`.hive/limits.json`. Queen mode stores nothing.
 
 **Can several Sessions use it at once?** Yes. Each Session is scoped to its own working
-directory, and queen mode applies only to the Session that initialised the repository.
+directory. Queen mode is per Session: any Session that snapshots an initialised repository
+enters it automatically unless that Session ran `/queen off` or `autoQueen` is `false`.
 
 ## Security
 
@@ -269,13 +283,14 @@ directory, and queen mode applies only to the Session that initialised the repos
 
 ```bash
 npm run check      # node --check on the entry points + the offline verification shim
+npm test           # alias for npm run check
 npm pack --dry-run # inspect the published contents
 ```
 
 `scripts/verify.mjs` runs 34 checks against a Cordis-shaped shim: route registration,
-Session cwd resolution, sandbox policy, the action allowlist and quoting, read-only
-semantics, response contracts, cold Sessions and the queen lifecycle. It never starts or
-restarts a DSH process.
+Session cwd resolution, sandbox policy, the action allowlist and quoting, the snapshot
+`lastRun`/`roles` contracts, read-only semantics, response contracts, cold Sessions, the
+queen lifecycle and the PATH → npx fallback. It never starts or restarts a DSH process.
 
 The browser bundle `lib/client.js` is generated: after editing `src/`, run
 `node scripts/build-client.mjs`. The wire protocol is specified in [SPEC.md](SPEC.md);
