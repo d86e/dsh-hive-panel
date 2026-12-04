@@ -26,6 +26,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The standalone `@d86e/hive-panel` 1.x board can run side by side; both read the same
   refs and `.hive/` files.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.0` on 2026-12-04.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
