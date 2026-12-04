@@ -63,16 +63,17 @@ the Hive CLI writes them.
 ## Install
 
 The `desktop` profile belongs to the DSH Desktop application. With the app quit, use the
-`dsh` command installed by DSH Desktop (same runtime version, 0.2.2-rc.5): that carrier
-may manage the reserved `desktop` profile, while a separately installed npm `dsh`
-refuses it. The plugin declares compatibility with DSH 0.2.2-rc.5:
+`dsh` command installed by DSH Desktop: that carrier may manage the reserved `desktop`
+profile, while a separately installed npm `dsh` refuses it. The plugin declares
+compatibility with DSH 0.2.2-rc.5.
 
 1. **Quit DSH Desktop completely.** The profile cannot be modified while the app runs.
    If the Desktop app has never been opened, start it once so it creates
    `~/.dsh/profiles/desktop/package.json`, then quit it.
 
-2. **Install the plugin into the profile.** `dsh` and `pnpm` must be on your PATH;
-   the command updates both `dependencies` and `dsh.profile.bundles` for you:
+2. **Install the plugin into the profile.** `dsh` must be on your PATH; the Desktop
+   carrier ships the package manager it runs. The command updates both
+   `dependencies` and `dsh.profile.bundles` for you:
 
    ```bash
    dsh plugin --profile desktop add dsh-hive-panel

@@ -52,13 +52,13 @@
 ## 安装
 
 `desktop` profile 归 DSH Desktop 应用管理。请在应用退出时使用 DSH Desktop 自带的
-`dsh` 命令（与桌面运行时同版本，0.2.2-rc.5）：这个载体可以管理保留的 `desktop`
-profile，而另外通过 npm 安装的 `dsh` 会拒绝该 profile。插件声明兼容 DSH 0.2.2-rc.5：
+`dsh` 命令：这个载体可以管理保留的 `desktop` profile，而另外通过 npm 安装的
+`dsh` 会拒绝该 profile。插件声明兼容 DSH 0.2.2-rc.5。
 
 1. **完全退出 DSH Desktop。** 应用运行时 profile 无法修改。
    如果桌面应用从没打开过，先启动一次让它生成 `~/.dsh/profiles/desktop/package.json`，再退出。
 
-2. **把插件装进 profile。** `dsh` 和 `pnpm` 需要在 PATH 上；
+2. **把插件装进 profile。** `dsh` 需要在 PATH 上；Desktop 载体自带它使用的包管理器。
    下面这条命令会同时更新 `dependencies` 和 `dsh.profile.bundles`：
 
    ```bash
