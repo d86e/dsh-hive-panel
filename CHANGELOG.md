@@ -35,6 +35,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   install example, and the snapshot/action/execution contract (mode object, lastRun,
   roles, npx fallback, timeouts, queen registration).
 
+### Published
+
+- npm: `dsh-hive-panel@0.3.0` on 2026-12-04.
+
 ## [0.2.3] - 2026-12-04
 
 ### Added
