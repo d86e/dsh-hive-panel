@@ -46,6 +46,21 @@ the Hive CLI writes them.
 | **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count, and **Resume** while paused. A repository that becomes the queen is added to the supervisor automatically, so it starts dispatching even when it is not listed in the runner's `repos` config |
 | **Read-only by default** | Watching the board is safe out of the box; mutations (including settings writes) are opt-in |
 
+## Compatibility
+
+The panel renderer and the host plugin ship together. Features added after a host
+release degrade gracefully but need the matching host:
+
+| Feature | Minimum host |
+| --- | --- |
+| Batch actions (`POST /api/action`) | the release that first ships `/api/action` (1.0.32+) |
+| Split light routes (`/api/status`, `/api/tasks`, `/api/events`) | the release that first ships them (1.0.32+) |
+
+A renderer talking to an older host receives DSH's plain-text `404 Not Found`; the
+panel detects a non-JSON 404/405 and shows a readable "upgrade the host" error instead
+of crashing, and never sends batch requests to a host that did not advertise the
+route. Keep `dsh-hive-panel` renderer and host on the same version.
+
 ## Requirements
 
 - DSH Web with the `desktop` (or `web`) profile, version 0.2.2-rc.5 — the version the

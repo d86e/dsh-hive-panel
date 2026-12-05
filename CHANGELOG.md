@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Host: split light read routes (`/api/status`, `/api/tasks`, `/api/events`), 2s caches,
+  byte-tail event paging with `nextCursor`/`hasMore`, and batch actions at
+  `POST /api/action` (`tasks-rm`, `events-delete`, `events-prune`).
+- Host: one-shot bin probe (`config.bins` → Hive env → PATH → linked profile package →
+  npx) with `/api/status` `binSource`.
+
+### Compatibility
+
+- These host routes and batch actions are **not in 1.0.31**: a renderer from this
+  Unreleased section requires a host from the same release (1.0.32+). Against an older
+  host `/api/action` is a plain-text 404; the hardened renderer detects the non-JSON
+  response and shows an upgrade message instead of crashing.
+
 ## [1.0.31] - 2026-12-05
 
 ### Fixed
