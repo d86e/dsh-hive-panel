@@ -1050,6 +1050,82 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   ok('panel init/queen-on register the queen cwd with the supervisor (idempotent, initialised repos only, one-way)')
 }
 
+// ── 11e. worker Sessions never receive the queen contract ──────────────────
+{
+  // Preferred path: the mounted supervisor exposes isWorkerSession(sessionId).
+  const repoCalls = []
+  const sessions = []
+  const workerQueries = []
+  const supervisor = {
+    queenSession: { sessionId: 's-queen' },
+    addRepo(repo) { if (!repoCalls.includes(repo)) repoCalls.push(repo); return { repo } },
+    hasRepo(repo) { return repoCalls.includes(repo) },
+    setQueenSession(sessionId) { sessions.push(sessionId) },
+    isWorkerSession(sessionId) { workerQueries.push(sessionId); return sessionId === 's-supervised-worker' },
+  }
+  const sessionsById = new Map([
+    ['s-queen', { id: 's-queen', header: { id: 's-queen', cwd: repo } }],
+    ['s-supervised-worker', { id: 's-supervised-worker', header: { id: 's-supervised-worker', cwd: repo } }],
+    ['s-top', { id: 's-top', header: { id: 's-top', cwd: repo } }],
+  ])
+  const shim = createCtx({
+    live: sessionsById,
+    cwdOf: () => repo,
+    supervisor,
+  })
+  host.apply(shim.ctx, {})
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+
+  // isWorkerSession(sessionId) is authoritative: even a Session with a clean
+  // top-level header is skipped, and it is never registered as the queen.
+  assert.equal(section.text({ agent: { session: sessionsById.get('s-supervised-worker') } }), '')
+  assert.deepEqual(workerQueries, ['s-supervised-worker'])
+  assert.equal(sessions.length, 0, 'a worker Session must not be registered as the queen')
+  assert.deepEqual(repoCalls, [], 'a worker Session must not register its repo through the queen path')
+
+  // An ordinary top-level Session in the same repository still injects and registers.
+  const topText = section.text({ agent: { session: sessionsById.get('s-top') } })
+  assert.match(topText, /You plan and coordinate/)
+  assert.deepEqual(sessions, ['s-top'])
+  assert.deepEqual(repoCalls, [repo])
+  ok('a supervisor isWorkerSession(sessionId) worker is never injected or registered; a top-level Session still is')
+}
+
+// ── 11f. worker fallback: parentSession === the registered queen ───────────
+{
+  // No isWorkerSession on this supervisor: fall back to the header markers.
+  const repoCalls = []
+  const sessions = []
+  const supervisor = {
+    queenSession: { sessionId: 's-boss' },
+    addRepo(repo) { if (!repoCalls.includes(repo)) repoCalls.push(repo); return { repo } },
+    hasRepo(repo) { return repoCalls.includes(repo) },
+    setQueenSession(sessionId) { sessions.push(sessionId) },
+  }
+  const sessionsById = new Map([
+    ['s-boss', { id: 's-boss', header: { id: 's-boss', cwd: repo } }],
+    ['s-child', { id: 's-child', header: { id: 's-child', cwd: repo, parentSession: 's-boss' } }],
+    ['s-orphan', { id: 's-orphan', header: { id: 's-orphan', cwd: repo } }],
+  ])
+  const shim = createCtx({ live: sessionsById, cwdOf: () => repo, supervisor })
+  host.apply(shim.ctx, {})
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+
+  // parentSession === registered queen Session: worker, no injection / no queen id.
+  assert.equal(section.text({ agent: { session: sessionsById.get('s-child') } }), '')
+  assert.deepEqual(sessions, [], 'a parentSession child must never be registered as the queen')
+  assert.deepEqual(repoCalls, [])
+  assert.equal(supervisor.queenSession.sessionId, 's-boss', 'the registered queen id must not be overwritten by a worker')
+  // The runner mutation guard keys off registered queen sessions/worker headers, so a
+  // worker that is never registered keeps its write/edit/bash tools unblocked.
+
+  // A normal top-level Session is still injected and registers as before.
+  assert.match(section.text({ agent: { session: sessionsById.get('s-orphan') } }), /You plan and coordinate/)
+  assert.deepEqual(sessions, ['s-orphan'])
+  assert.deepEqual(repoCalls, [repo])
+  ok('the parentSession===queen fallback skips worker Sessions but keeps top-level injection and registration')
+}
+
 // ── 12. queen activation / scope / exit ─────────────────────────────────────
 {
   const shim = createCtx({

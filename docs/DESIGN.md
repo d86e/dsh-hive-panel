@@ -300,6 +300,11 @@ token（PATH 名或绝对路径）。
   **单向**的：`/queen off`、agent dispose、插件卸载、进程重启都不会 `removeRepo`；
   supervisor 的 `status().repos`（面板 supervisor 条的数据源）随即可见该仓库。
   旧版 supervisor 没有 `addRepo` 时跳过仓库登记并记一条日志，仍登记 queen Session。
+  **worker 会话跳过注入**：优先调用 supervisor 新接口 `isWorkerSession(sessionId)`；
+  拿不到（或返回非 true）时兜底看 `session.header.parentSession === queenSessionId`，再看
+  `origin === 'subagent'` / `delegationDepth > 0`。worker 与父会话共享仓库 cwd，若被注入
+  「不能写代码」约束或登记成 queen，就会被 runner 的 queen mutation guard 拦掉 write/edit/bash；
+  因此 worker 既不注入、也不登记（注册的 queen id 与 repo 均不变），只登记真正的顶层会话。
   subagent 会话
   （`session.header.origin === 'subagent'` 或 `delegationDepth > 0`）被排除：卡 worker 与父会话
   共享仓库 cwd，若自动注入会污染 worker 并把 supervisor 的 queen 登记顶掉。
@@ -442,7 +447,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 41 checks passed
+# 43 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -458,7 +463,9 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 （含 `QUEEN_INVARIANTS`、supervisor 幂等登记、跨仓库隔离）、`/queen off` 后不注入、
 `autoQueen=false` 不注入、未初始化仓库不注入；prompt/init/queen-on 路径对
 `hiveSupervisor.addRepo` 的登记（幂等去重、只登记有 queen.md 的仓库、退出与卸载不删除）；
-invariants 的工具边界断言（write/edit/apply_patch/bash/cua/claim、hive_*、中英两句）。
+invariants 的工具边界断言（write/edit/apply_patch/bash/cua/claim、hive_*、中英两句）；
+worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `parentSession===queen` 兜底），
+配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 

@@ -286,7 +286,10 @@ supervisor registration happens on the same first assembly.
   implement; never call `write`/`edit`/`apply_patch`/`bash`/`cua` or any file-mutating or
   command-executing tool; tasks and state use only `hive_*` tools; `claim`/`done`/`fail` are
   worker actions the queen must not call; implementation is delegated to the supervisor). The
-  tool-boundary sentence is injected in English and Chinese, so an older `hive init` role file
+  Card-worker Sessions are never injected or registered as the queen (the supervisor's
+  `isWorkerSession(sessionId)`, or the parent/queen and subagent header markers), so they keep
+  their normal write/edit/bash tools. The tool-boundary sentence is injected in English and
+  Chinese, so an older `hive init` role file
   gets it without re-running init. Goals become Hive tasks; discussion creates tasks only when
   asked to execute, so a stale or custom workspace role file cannot remove the boundary.
 - If you expose DSH Web beyond your machine, add authentication or a reverse proxy at the

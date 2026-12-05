@@ -309,9 +309,14 @@ Activation:
    the role + trusted invariants, and registers it with the supervisor. This is the
    path that keeps a restarted DSH, or a Session that never opened the panel, on the
    queen contract instead of a plain coding agent; only that Session's cwd is read.
-   Subagent Sessions (`header.origin === "subagent"` or a positive
-   `header.delegationDepth`) are excluded: card workers share the repository cwd and
-   must never be auto-queened or overwrite the supervisor's queen registration.
+   Worker Sessions are excluded so they keep their normal coding tools: the host asks
+   the mounted supervisor's new `isWorkerSession(sessionId)` first (authoritative when
+   it answers true); otherwise it falls back to
+   `session.header.parentSession` equal to the registered queen Session id, or the
+   durable subagent markers (`header.origin === "subagent"` / a positive
+   `header.delegationDepth`). Card workers share the repository cwd and must never be
+   auto-queened, injected with the "do not write code" contract, registered as the
+   queen, or blocked from their write/edit/bash tools by the queen mutation guard.
 2. **Snapshot auto (default).** Before returning a `200` snapshot, the host probes
    `refs/hive/v1` and the `hive init` marker files in the Session cwd. When the repo
    is initialised, `autoQueen` is not `false`, and the Session was not explicitly
@@ -387,6 +392,7 @@ Host APIs used: `connection.fetch.register`, `sessions`, `workingDirectory`, `sh
 `ctx.effect` and `ctx.on('agent/disposed')`. `sandboxPolicy`, `sessionPersistence`
 and `hiveSupervisor` are optional and read through `ctx.get`. The supervisor contract
 used here is `setQueenSession(sessionId)` plus the optional `addRepo(repo)` /
-`hasRepo(repo)` from dsh-hive-runner's `HiveSupervisor` (feature-detected; older
-supervisors get no repository registration). A DSH upgrade can change any of these:
+`hasRepo(repo)` / `isWorkerSession(sessionId)` from dsh-hive-runner's `HiveSupervisor`
+(feature-detected; older supervisors get no repository registration and fall back to
+the Session-header worker markers). A DSH upgrade can change any of these:
 re-run `npm run check` against the installed DSH before releasing.
