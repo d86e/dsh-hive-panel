@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-12-05
+
+### Fixed
+
+- **The queen repository is registered with the supervisor from the first prompt
+  assembly.** When a Session's cwd is an initialised repository, the queen injection now
+  also calls `hiveSupervisor.addRepo(cwd)` with the full path, so a repository outside
+  the static `repos` config is supervised immediately instead of only after the panel is
+  opened. Registration is idempotent; relative or uninitialised paths are ignored.
+- **The injected queen invariants now cover mutation tools and claim.** The
+  `QUEEN_INVARIANTS` block names the forbidden tools explicitly — `write`, `edit`,
+  `bash`, `cua` … — and states that `claim` is a worker action; read-only and
+  `hive_*` tools stay allowed. This sits above the untrusted workspace role file, so an
+  older `hive init` contract cannot widen the queen's tool surface.
+
+### Tests
+
+- 41 checks cover the `addRepo` registration path, initialised-marker discovery, the
+  widened invariants copy and the unchanged suppression rules.
+
 ## [1.0.4] - 2026-12-05
 
 ### Fixed
