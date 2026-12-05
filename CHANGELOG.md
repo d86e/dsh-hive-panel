@@ -20,6 +20,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - 49 checks pass, including the synced first-frame lanes/events paging and the title rule
   in the invariants.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.21` on 2026-12-05.
+
 ## [1.0.20] - 2026-12-05
 
 ### Changed
