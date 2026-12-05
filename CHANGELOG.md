@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.16] - 2026-12-05
+
+### Changed
+
+- Renderer and stylesheet re-synced from hive-panel 1.0.10: the detail subtitle drops the
+  repository path, the work-scope block reads "the directories/files this task changes"
+  and is collapsible, the first paint shows a loading skeleton with disabled actions, and
+  the last-run output renders as markdown. Browser bundle rebuilt.
+
+### Tests
+
+- 48 checks pass, including the synced skeleton, scope block and markdown last-run.
+
 ## [1.0.15] - 2026-12-05
 
 ### Reverted
