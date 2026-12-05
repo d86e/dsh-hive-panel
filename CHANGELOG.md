@@ -19,11 +19,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Renderer re-synced from hive-panel 1.0.30 (commits 48a863b and ccc8fae): incremental event polls
+- Renderer re-synced from hive-panel 1.0.30 (final renderer 99e4560, plus 48a863b/ccc8fae) : incremental event polls
   use after-key de-duplication and reload on a dropped window, batch replies handle
   204/205 and empty bodies, role limits show their source, lane headers show
   loaded/total, missing dependencies render a placeholder, and the first frame keeps
-  the toolbar placeholder. The prune preview now asks the host for the exact
+  204/205 replies return an empty success result before anything is parsed.
+  The prune preview now asks the host for the exact
   pre-instant count (`/api/events?before=<ISO>`), which the dsh host serves as
   `{ count, before, total }`.
 
