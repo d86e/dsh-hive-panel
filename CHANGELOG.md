@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.26] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.19: event role names are shown verbatim,
+  with only the built-ins localised (queen -> 女王, supervisor -> 监督器). Browser
+  bundle rebuilt.
+
+### Tests
+
+- 51 checks pass, including verbatim event roles and the built-in localisation.
 ## [1.0.25] - 2026-12-05
 
 ### Changed
