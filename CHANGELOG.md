@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 48 checks pass, including the synced top-tick health and the scope meta.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.13` on 2026-12-05.
+
 ## [1.0.12] - 2026-12-05
 
 ### Fixed
