@@ -64,7 +64,7 @@ Requests:
 | `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
 | `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, binSource:{ hive:'config'|'path'|'npx', … }, cached }` — light top-bar read, no lane/board payload |
 | `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `200 { items, total, cursor, hasMore, state, search }`; items never carry `lastRun` |
-| `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, nextCursor, hasMore, kind }`; newest-first, incremental, always JSON |
+| `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, nextCursor, hasMore, kind }`; newest-first, incremental, always JSON. `before=<ISO>` instead returns `200 { count, before, total }` — the exact number of events strictly older than the instant (prune preview; invalid `before` is a JSON 400) |
 | `POST /api/action` with `{ op, ids?, before? }` | `200 { at, repo, op, ok, total, okCount, failedCount, results:[{ id, ok, error?, removed? }], backup?, eventWritten }`; per-id failures never abort the rest |
 | `POST ?op=action&name=<action>&sessionId=<id>` with a JSON body | `200` action envelope (§5) |
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |

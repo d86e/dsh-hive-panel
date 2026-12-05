@@ -100,6 +100,7 @@ assert.ok(clientSource.includes('statusUrl'), 'the client bundle never forwards 
 assert.ok(clientSource.includes('payload.dropped'), 'the renderer never reacts to a dropped incremental-events reply')
 assert.ok(clientSource.includes('events.missedReloaded'), 'the renderer never reloads after a missed event window')
 assert.ok(clientSource.includes('after='), 'the renderer never polls events by after-key')
+assert.ok(clientSource.includes('before=') && clientSource.includes('payload && payload.count'), 'the renderer never asks the server for the prune preview count') 
 assert.ok(clientSource.includes('readBatchResponse'), 'the renderer never reads empty/204 batch responses defensively')
 assert.ok(clientSource.includes('204/205'), 'the renderer lost the 204/205 empty-response handling')
 assert.ok(clientSource.includes('hive-limits-source'), 'the renderer never shows the limits source')
@@ -778,6 +779,19 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(limited.body.items.length, 2)
   assert.equal(limited.body.hasMore, true, 'a partial page reports hasMore=true')
   assert.equal(limited.body.nextCursor, 2)
+  // Prune preview counts come from the server: the number of events strictly
+  // older than the requested ISO instant, independent of the loaded page.
+  const beforeCount = await call(eventsRoute, { query: { sessionId: 's-perf', before: '2026-01-04T00:00:00.000Z' } })
+  assert.equal(beforeCount.status, 200)
+  assert.match(beforeCount.contentType, /application\/json/)
+  assert.equal(beforeCount.body.count, 3, 'the server counts events before the instant')
+  const earlyCount = await call(eventsRoute, { query: { sessionId: 's-perf', before: '2026-01-01T00:00:00.000Z' } })
+  assert.equal(earlyCount.status, 200)
+  assert.equal(earlyCount.body.count, 0)
+  const invalidBefore = await call(eventsRoute, { query: { sessionId: 's-perf', before: 'not-a-date' } })
+  assert.equal(invalidBefore.status, 400)
+  assert.match(invalidBefore.contentType, /application\/json/)
+  assert.equal(invalidBefore.body.error.code, 'hive/invalid-argument')
   ok('event pages always return JSON with nextCursor/hasMore: empty/invalid/negative cursors start at the newest page, a past-the-end cursor returns the empty final page')
 }
 // ── 6g. bin resolution: package dependency -> PATH -> npx (probed once) ─────

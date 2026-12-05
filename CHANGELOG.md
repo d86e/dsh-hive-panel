@@ -19,11 +19,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Renderer re-synced from hive-panel 1.0.30 (commit 48a863b): incremental event polls
+- Renderer re-synced from hive-panel 1.0.30 (commits 48a863b and ccc8fae): incremental event polls
   use after-key de-duplication and reload on a dropped window, batch replies handle
   204/205 and empty bodies, role limits show their source, lane headers show
   loaded/total, missing dependencies render a placeholder, and the first frame keeps
-  the toolbar placeholder.
+  the toolbar placeholder. The prune preview now asks the host for the exact
+  pre-instant count (`/api/events?before=<ISO>`), which the dsh host serves as
+  `{ count, before, total }`.
+
+- `/api/events?before=<ISO>` returns the server-side event count used by the
+  prune preview (invalid instants are JSON 400, no page fields change).
 
 - Malformed percent-encoding (or an invalid URL) on any host route returns a JSON
   `hive/invalid-request` 400 instead of escaping the fetch handler; action, batch and
