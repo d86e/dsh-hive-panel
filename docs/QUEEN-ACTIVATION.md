@@ -40,8 +40,8 @@ import path from 'node:path'
 export const inject = ['agents', 'workingDirectory', 'shell', 'systemPrompt', 'commands', 'connection']
 
 const SECTION = 'hive:queen'
-const EXIT_HINT = '\n\n[hive] Queen mode: plan, split, order, supervise, review, report; never edit code or commit. Fine-grained cards; every card needs an acceptance command. Load the hive-queen skill. Exit with /queen off.'
-const DEFAULT_QUEEN = '# Queen\n\nYou plan and coordinate; you never write code. Split work into fine-grained cards that each carry an acceptance command, then order, supervise, review and report. Load the hive-queen skill for the full responsibility matrix and commands. Do not edit code, do not commit, do not claim or finish cards.\n'   // .hive/roles/queen.md 缺失时的兜底
+const EXIT_HINT = '\n\n[hive] Queen mode: plan, split, order, supervise, review, report; never edit code or commit, never call subagent tools — create Hive tasks and let the supervisor dispatch. Fine-grained cards; every card needs an acceptance command. Load the hive-queen skill. Exit with /queen off.'
+const DEFAULT_QUEEN = '# Queen\n\nYou plan and coordinate; you never write code. A goal becomes Hive tasks: never call subagent/subagent_fork/subagent_claude_code or any execution tool to implement work. Split work into fine-grained cards that each carry an acceptance command, then order, supervise, review and report. Load the hive-queen skill for the full responsibility matrix and commands. Do not edit code, do not commit, do not claim or finish cards.\n'   // .hive/roles/queen.md 缺失时的兜底
 const queen = new Map()            // SessionId -> roleText；唯一的模式状态
 
 export function apply(ctx) {
@@ -179,7 +179,7 @@ async function ensureInitialised(ctx, agent) {
 风险：
 1. 依赖 0.2.2-rc.5 的 host-plane `systemPrompt`（`dsh-base/cordis.patch.yml:528`）与公开 `connection.fetch.register`；升级需回归。
 2. `hive` 不在 PATH（本机 `which hive` 为空）：host 必须按 `hive/src/route.js` 的 `resolveCore` 规则解析二进制（`HIVE_BIN` → 会话目录 `node_modules/hive/bin/hive.js` → PATH），否则 init 端点要**干净报错**而非假装成功。
-3. 工作区 `.hive/roles/queen.md` 是仓库可控文本，属于低信任 prompt；只在用户显式点按钮后加载，限长 16 KiB，不 interpolate 变量。
+3. 工作区 `.hive/roles/queen.md` 是仓库可控文本，属于低信任 prompt；只在用户显式点按钮后加载，限长 24 KiB，不 interpolate 变量。
 4. 进入/退出会改变 system prompt → KV cache 从变更 token 起失效（只是成本，历史不动）。
 5. 面板 hive-panel 的 `repo` 与会话 cwd 可能不一致：一切以 `ctx.workingDirectory.get(session)` 为准。
 6. 若产品改成「新会话直接 queen preset」，preset 隔离 realm 与工具集需另行验证（现有 `standard` 是 bundle patch 组合，复制成本高）。

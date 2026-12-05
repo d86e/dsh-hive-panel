@@ -927,10 +927,12 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(queenSection, 'the hive:queen system-prompt section is not registered')
   assert.equal(queenSection.order, 520)
   const queenModule = await import(pathToFileURL(files.queen).href + '?verify=' + Date.now())
-  assert.equal(queenModule.QUEEN_MAX_CHARS, 16384, 'the injected role text cap must be 16384 characters')
+  assert.equal(queenModule.QUEEN_MAX_CHARS, 24576, 'the injected role text cap must be 24576 characters')
   assert.match(queenModule.QUEEN_FALLBACK_ROLE, /You plan and coordinate; you never write code/)
+  assert.match(queenModule.QUEEN_FALLBACK_ROLE, /never call subagent/, 'the fallback must forbid subagent implementation')
   assert.match(queenModule.QUEEN_FALLBACK_ROLE, /Load the hive-queen skill/)
   assert.ok(queenModule.QUEEN_EXIT_HINT.includes('Exit with /queen off.'))
+  assert.ok(queenModule.QUEEN_EXIT_HINT.includes('never call subagent tools'), 'the exit hint must repeat the implementation ban')
   const agent = { session: { id: 's-live' } }
   const otherAgent = { session: { id: 's-other' } }
   assert.equal(queenSection.text({ agent }), '')
@@ -941,7 +943,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(text, /You plan and coordinate/)
   assert.ok(text.includes(join(repo, '.hive', 'roles', 'queen.md')), 'the role text must name its source path')
   assert.ok(text.includes('untrusted'), 'the role text must be marked as low-trust workspace text')
-  assert.ok(text.length <= 16384, 'the role text must be capped at 16384 characters')
+  assert.ok(text.length <= 24576, 'the role text must be capped at 24576 characters')
   assert.ok(text.includes('Fine-grained cards; every card needs an acceptance command.'), 'the exit hint must carry the coordinator contract')
   assert.ok(text.includes('Exit with /queen off.'), 'the exit hint must name /queen off')
   assert.equal(queenSection.text({ agent: otherAgent }), '', 'queen mode must not leak to another Session')
@@ -965,7 +967,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(fallbackText, /You plan and coordinate; you never write code/)
   assert.match(fallbackText, /fine-grained cards that each carry an acceptance command/)
   assert.match(fallbackText, /Load the hive-queen skill/)
-  assert.ok(fallbackText.length <= 16384)
+  assert.ok(fallbackText.length <= 24576)
   ok('init + refs/hive/v1 marks only that Session; /queen off and name=queen-off both clear it; a missing role file uses the coordinator fallback')
 }
 
@@ -973,7 +975,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 {
   const longRepo = join(fixture, 'long-role')
   mkdirSync(join(longRepo, '.hive', 'roles'), { recursive: true })
-  writeFileSync(join(longRepo, '.hive', 'roles', 'queen.md'), 'x'.repeat(20000))
+  writeFileSync(join(longRepo, '.hive', 'roles', 'queen.md'), 'x'.repeat(30000))
   const shim = createCtx({
     live: new Map([['s-long', { id: 's-long', header: { id: 's-long', cwd: longRepo } }]]),
     cwdOf: () => longRepo,
@@ -983,9 +985,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-long' }, body: {} })
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const text = section.text({ agent: { session: { id: 's-long' } } })
-  assert.ok(text.length <= 16384, 'a 20k role file must be truncated to 16384 characters')
+  assert.ok(text.length <= 24576, 'a 30k role file must be truncated to 24576 characters')
   assert.ok(text.includes('truncated'), 'truncation must be signalled in the prompt text')
-  ok('a 20k role file is truncated to 16384 characters and marked truncated')
+  ok('a 30k role file is truncated to 24576 characters and marked truncated')
 }
 
 // ── 12c. snapshot auto-queen / explicit off / queen-on ─────────────────────

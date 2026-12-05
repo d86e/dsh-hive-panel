@@ -46,7 +46,7 @@ function makeCtx({ agents, cwdOf, shell }) {
 }
 
 // ── the documented reference implementation (mirrors QUEEN-ACTIVATION §1) ─────
-const EXIT_HINT = '\n\n[hive] Queen mode: plan, split, order, supervise, review, report; never edit code or commit. Fine-grained cards; every card needs an acceptance command. Load the hive-queen skill. Exit with /queen off.'
+const EXIT_HINT = '\n\n[hive] Queen mode: plan, split, order, supervise, review, report; never edit code or commit, never call subagent tools — create Hive tasks and let the supervisor dispatch. Fine-grained cards; every card needs an acceptance command. Load the hive-queen skill. Exit with /queen off.'
 
 function createQueen(ctx) {
   const queen = new Map()

@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-05
+
+### Fixed
+
+- **Queen mode can no longer be steered into implementing the work.** The built-in
+  coordinator prompt (`QUEEN_FALLBACK_ROLE`) and the exit hint now state the
+  production-critical hard boundary: the queen must never call
+  `subagent`/`subagent_fork`/`subagent_claude_code` or any direct execution tool, and must
+  not use shell/file tools to implement — a goal becomes Hive tasks and the supervisor
+  dispatches them. The standard sequence (read board/tasks/lessons → create fine-grained
+  tasks with acceptance → return the task list → stop) is part of the prompt.
+- `QUEEN_MAX_CHARS` raised 16384 → **24576** so the grown coordinator contract (the
+  goal-evolution/lifecycle and implementation-ban sections) is injected completely instead
+  of being truncated; truncation tests now cover a 30k role file.
+- The built-in fallback also tells the queen to classify each turn (chitchat / progress /
+  goal change / discussion / question / execute) and to create tasks only for an explicit
+  execution request.
+
+### Documentation
+
+- README/SPEC/DESIGN/QUEEN-ACTIVATION updated for the new cap and the anti-implementation
+  boundary; the injected prompt still names the workspace role file as untrusted text.
+
 ## [1.0.1] - 2026-12-05
 
 ### Fixed
