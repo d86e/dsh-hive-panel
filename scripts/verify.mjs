@@ -93,6 +93,10 @@ assert.ok(clientSource.includes('initialised: true'), 'the client bundle never s
 assert.ok(clientSource.includes('crossRepoBlocked'), 'the panel never reads the supervisor cross-repository rejection counter')
 assert.ok(clientSource.includes('lastCrossRepoBlocked'), 'the panel never reads the last cross-repository rejection')
 assert.ok(clientSource.includes('supervisor.scopeBlocked'), 'the panel never renders a cross-repository rejection reason')
+assert.ok(clientSource.includes("'/api/status'"), 'the client bundle never points at the light status route')
+assert.ok(clientSource.includes("'/api/tasks'"), 'the client bundle never points at the split tasks route')
+assert.ok(clientSource.includes("'/api/events'"), 'the client bundle never points at the split events route')
+assert.ok(clientSource.includes('statusUrl'), 'the client bundle never forwards a status URL')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
@@ -392,7 +396,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(outcome.body.mode.mode, 'free')
   assert.deepEqual(outcome.body.board, [{ agent: 'w1', state: 'claimed', task: 'c1' }])
   assert.equal(outcome.body.boardError, null, 'a successful board read carries no error')
-  assert.deepEqual(outcome.body.tasks, [{ id: 'c1', title: 'card one', state: 'pending', role: 'coder', lastRun: null }])
+  assert.deepEqual(outcome.body.tasks, [{ id: 'c1', title: 'card one', state: 'pending', role: 'coder' }], 'the snapshot task list must not carry lastRun')
+  assert.equal(Object.hasOwn(outcome.body.lanePages.pending.items[0], 'lastRun'), false, 'lane pages must not carry lastRun')
   assert.equal(outcome.body.stats.total, 1)
   assert.equal(outcome.body.events.length, 2)
   assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
@@ -539,24 +544,158 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   host.apply(runShim.ctx, {})
   const outcome = await call(runShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-runs' } })
   assert.equal(outcome.status, 200)
-  const byTaskId = new Map(outcome.body.tasks.map(task => [task.id, task]))
-  const ran = byTaskId.get('c1')
-  const corrupt = byTaskId.get('c2')
-  const never = byTaskId.get('c3')
-  const unsafe = byTaskId.get('../escape')
-  const legacy = byTaskId.get('c4')
-  assert.deepEqual(ran.lastRun, doneRecord, 'a valid record is attached verbatim under lastRun')
-  assert.equal(ran.lastRun.sessionId, 'child-1', 'the worker Session id must reach the panel snapshot')
-  assert.equal(ran.lastRun.agentName, 'lead/agent-1', 'the worker name must reach the panel snapshot')
-  assert.equal(corrupt.lastRun, null, 'a corrupt record degrades to null instead of failing the snapshot')
+  // Lists never carry lastRun; the id-only detail read attaches it.
+  for (const task of outcome.body.tasks) {
+    assert.equal(Object.hasOwn(task, 'lastRun'), false, 'snapshot cards must not carry lastRun')
+  }
+  const detailFor = async id => {
+    const response = await call(runShim.routes.get('/api/hive'), { query: { op: 'task', sessionId: 's-runs', id } })
+    assert.equal(response.status, 200)
+    return response.body.task
+  }
+  const ran = await detailFor('c1')
+  const corrupt = await detailFor('c2')
+  const never = await detailFor('c3')
+  const unsafe = await detailFor('../escape')
+  const legacy = await detailFor('c4')
+  assert.deepEqual(ran.lastRun, doneRecord, 'the id detail attaches a valid record verbatim under lastRun')
+  assert.equal(ran.lastRun.sessionId, 'child-1', 'the worker Session id must reach the detail drawer')
+  assert.equal(ran.lastRun.agentName, 'lead/agent-1', 'the worker name must reach the detail drawer')
+  assert.equal(corrupt.lastRun, null, 'a corrupt record degrades to null instead of failing the detail read')
   assert.equal(never.lastRun, null, 'a card without a record gets lastRun null')
   assert.equal(unsafe.lastRun, null, 'a card id that is not a safe token never reads outside .hive/runs')
   assert.deepEqual(legacy.lastRun, legacyRecord, 'a record without worker identity keeps its exact previous shape')
   assert.equal(Object.hasOwn(legacy.lastRun, 'sessionId'), false, 'a legacy record must not gain a sessionId key')
   assert.equal(host.RUNS_DIR, join('.hive', 'runs'))
-  ok('each snapshot card carries lastRun read from .hive/runs/<id>.json; worker sessionId/agentName pass through, corrupt/missing/unsafe ids degrade to null')
+  ok('lists omit lastRun; the id-only detail reads .hive/runs/<id>.json (worker sessionId/agentName pass through, corrupt/missing/unsafe ids degrade to null)')
 }
 
+// ── 6e. split light routes, 2s caches, incremental events ───────────────────
+{
+  const perfRepo = join(fixture, 'perf-repo')
+  mkdirSync(join(perfRepo, '.hive', 'roles'), { recursive: true })
+  mkdirSync(join(perfRepo, '.hive', 'runs'), { recursive: true })
+  writeFileSync(join(perfRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
+  writeFileSync(join(perfRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  const perfEvents = [
+    '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}',
+    '{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}',
+  ]
+  writeFileSync(join(perfRepo, '.hive', 'events.jsonl'), perfEvents.join('\n') + '\n')
+  writeFileSync(join(perfRepo, '.hive', 'runs', 'c1.json'), JSON.stringify({
+    cardId: 'c1', agent: 'dsh', startedAt: '2026-01-02T00:00:00.000Z', endedAt: '2026-01-02T00:05:00.000Z',
+    status: 'done', exitCode: 0, output: 'ok\n',
+  }))
+  let inFlight = 0
+  let maxInFlight = 0
+  let tasksListCalls = 0
+  const perfCommands = []
+  const perfShim = createCtx({
+    live: new Map([['s-perf', { id: 's-perf', header: { id: 's-perf', cwd: perfRepo } }]]),
+    cwdOf: () => perfRepo,
+    shell: spec => {
+      perfCommands.push(spec.command)
+      if (spec.command.includes("'list'") && !spec.command.includes("'roles'")) tasksListCalls += 1
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      return new Promise(resolve => setTimeout(() => {
+        inFlight -= 1
+        resolve(defaultShellResult(spec))
+      }, 40))
+    },
+  })
+  host.apply(perfShim.ctx, {})
+  const statusRoute = perfShim.routes.get('/api/status')
+  const tasksRoute = perfShim.routes.get('/api/tasks')
+  const eventsRoute = perfShim.routes.get('/api/events')
+  assert.ok(statusRoute, 'apply() did not claim /api/status')
+  assert.ok(tasksRoute, 'apply() did not claim /api/tasks')
+  assert.ok(eventsRoute, 'apply() did not claim /api/events')
+  assert.deepEqual(statusRoute.methods, ['GET'])
+  assert.deepEqual(tasksRoute.methods, ['GET'])
+  assert.deepEqual(eventsRoute.methods, ['GET'])
+
+  // /api/status is the light first paint: counts only, under 200ms even with
+  // a 40ms fake CLI, and a second identical call is served from the 2s cache.
+  const startedStatus = Date.now()
+  const firstStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
+  const statusMs = Date.now() - startedStatus
+  assert.equal(firstStatus.status, 200)
+  assert.ok(statusMs < 200, 'status must stay under 200ms, took ' + String(statusMs) + 'ms')
+  assert.equal(firstStatus.body.counts.tasks.total, 1)
+  assert.equal(firstStatus.body.counts.events.total, 2)
+  assert.equal(firstStatus.body.supervisor.available, false)
+  assert.equal(firstStatus.body.cached, false)
+  assert.equal(Object.hasOwn(firstStatus.body, 'tasks'), false, 'status must not carry lane rows')
+  assert.equal(Object.hasOwn(firstStatus.body, 'events'), false, 'status must not carry event rows')
+  const commandsAfterStatus = perfCommands.length
+  const secondStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
+  assert.equal(secondStatus.body.cached, true, 'the second status call must hit the cache')
+  assert.equal(secondStatus.body.at, firstStatus.body.at)
+  assert.equal(perfCommands.length, commandsAfterStatus, 'a status cache hit must not run another CLI')
+
+  // The task page reuses the same hive-tasks list result: no second CLI read.
+  assert.equal(tasksListCalls, 1, 'status must have run one hive-tasks list --json')
+  const page = await call(tasksRoute, { query: { sessionId: 's-perf', state: 'pending', cursor: 0 } })
+  assert.equal(page.status, 200)
+  assert.equal(page.body.items.length, 1)
+  assert.equal(page.body.items[0].id, 'c1')
+  assert.equal(Object.hasOwn(page.body.items[0], 'lastRun'), false, 'the task list must not carry lastRun')
+  assert.equal(tasksListCalls, 1, 'status and the task page must share one hive-tasks list result')
+
+  // The snapshot runs its remaining CLI reads in parallel (not serially) and
+  // is cached for 2s; its task list also omits lastRun.
+  inFlight = 0
+  maxInFlight = 0
+  const startedSnapshot = Date.now()
+  const firstSnapshot = await call(perfShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-perf' } })
+  const snapshotMs = Date.now() - startedSnapshot
+  assert.equal(firstSnapshot.status, 200)
+  assert.ok(maxInFlight >= 3, 'snapshot CLI reads must overlap, saw ' + String(maxInFlight))
+  assert.ok(snapshotMs < 300, 'a parallel snapshot should not be serial, took ' + String(snapshotMs) + 'ms')
+  assert.equal(Object.hasOwn(firstSnapshot.body.tasks[0], 'lastRun'), false, 'snapshot lists must not carry lastRun')
+  const secondSnapshot = await call(perfShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-perf' } })
+  assert.equal(secondSnapshot.status, 200)
+  const commandsAfterWarm = perfCommands.length
+  const thirdSnapshot = await call(perfShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-perf' } })
+  assert.equal(thirdSnapshot.body.at, secondSnapshot.body.at, 'the snapshot cache must return the same payload')
+  assert.equal(perfCommands.length, commandsAfterWarm, 'a snapshot cache hit must not run another CLI')
+  const detail = await call(perfShim.routes.get('/api/hive'), { query: { op: 'task', sessionId: 's-perf', id: 'c1' } })
+  assert.equal(detail.status, 200)
+  assert.equal(detail.body.task.lastRun.status, 'done', 'the id detail carries lastRun')
+  // The status route also carries a host-service supervisor summary (no HTTP).
+  const supervisorShim = createCtx({
+    live: new Map([['s-perf', { id: 's-perf', header: { id: 's-perf', cwd: perfRepo } }]]),
+    cwdOf: () => perfRepo,
+    supervisor: { status: () => ({ repos: [{ repo: perfRepo, state: 'running', paused: false, running: 2, queued: 1, lastCheckAt: '2026-12-06T00:00:00.000Z' }], queens: [{}], waiting: null }) },
+  })
+  host.apply(supervisorShim.ctx, {})
+  const withSupervisor = await call(supervisorShim.routes.get('/api/status'), { query: { sessionId: 's-perf' } })
+  assert.equal(withSupervisor.body.supervisor.available, true)
+  assert.equal(withSupervisor.body.supervisor.repos[0].running, 2)
+  assert.equal(withSupervisor.body.supervisor.queens, 1)
+  ok('status stays <200ms and is cached; status + tasks share one hive-tasks list; snapshot CLI reads run in parallel and snapshot caches for 2s; lists omit lastRun; supervisor summary comes from the host service')
+
+  // Events pages are incremental: only appended bytes are parsed. The final
+  // rewrite corrupts the already-cached first line but keeps its byte length:
+  // an incremental read keeps the cached row (total 4), a full re-parse drops it.
+  host.resetEventCache()
+  const pageOne = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 0 } })
+  assert.equal(pageOne.body.total, 2)
+  assert.equal(pageOne.body.items[0].kind, 'task_done', 'events are newest-first')
+  const thirdEvent = '{"ts":"2026-01-03T00:00:00.000Z","kind":"task_add","task":"c2","actor":"w1"}'
+  writeFileSync(join(perfRepo, '.hive', 'events.jsonl'), [...perfEvents, thirdEvent].join('\n') + '\n')
+  const pageTwo = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 0 } })
+  assert.equal(pageTwo.body.total, 3, 'an appended event must be picked up')
+  assert.equal(pageTwo.body.items[0].kind, 'task_add')
+  const corruptFirstLine = 'x'.repeat(perfEvents[0].length)
+  const fourthEvent = '{"ts":"2026-01-04T00:00:00.000Z","kind":"task_done","task":"c2","actor":"w1"}'
+  writeFileSync(join(perfRepo, '.hive', 'events.jsonl'), [corruptFirstLine, perfEvents[1], thirdEvent, fourthEvent].join('\n') + '\n')
+  const pageThree = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 0 } })
+  assert.equal(pageThree.body.total, 4, 'the incremental reader must keep cached rows and parse only appended bytes')
+  assert.equal(pageThree.body.items[0].kind, 'task_done', 'the newest event leads the page')
+  ok('event pages reuse a byte-offset tail cache: only appended bytes are parsed and earlier cached rows survive')
+}
 // ── 6d. initialised accepts the files hive init writes (no ref needed) ─────
 {
   const markerOnly = join(fixture, 'marker-roles')

@@ -206,6 +206,13 @@ DSH host process
   git: refs/hive/v1/**  +  .hive/        (the only state)
 ```
 
+Reads are split and cheap: `/api/status` paints the top bar (counts + supervisor summary,
+no lane rows) in well under 200ms, while `/api/tasks` and `/api/events` page independently.
+Identical parameters hit a 2-second host-memory cache, `/api/status` and `/api/tasks` share
+one `hive-tasks list --json` read, and events are read as an incremental byte tail instead
+of parsing the whole JSONL on every poll. List payloads omit `lastRun`; the drawer fetches
+it from the id-only task detail.
+
 The host half stores nothing. Queen mode is an in-memory switch in the host process, so a
 restart ends it (fail-safe) and no Session log is ever modified. Saving role limits in
 Settings posts to `dsh-hive-runner`, which writes `.hive/limits.json` in the repository;

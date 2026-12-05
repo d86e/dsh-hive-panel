@@ -62,6 +62,9 @@ Requests:
 | --- | --- |
 | `GET ?op=snapshot&sessionId=<id>` | `200` snapshot object (§4) |
 | `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
+| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, cached }` — light top-bar read, no lane/board payload |
+| `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `200 { items, total, cursor, hasMore, state, search }`; items never carry `lastRun` |
+| `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, hasMore, kind }`; newest-first, incremental |
 | `POST ?op=action&name=<action>&sessionId=<id>` with a JSON body | `200` action envelope (§5) |
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 | wrong method | `405` |
@@ -78,10 +81,23 @@ or `cwd` query/body parameter is allowed only when it resolves to the same repos
 escapes with `..` — is rejected with `hive/foreign-repo` before any shell command runs. The
 action envelope carries that code in `stderr`, so the panel toast shows the reason.
 
+**Split light read routes.** The panel paints the top bar from `/api/status` (counts +
+host-service supervisor summary, no lane rows) and then loads `/api/tasks` and
+`/api/events` pages independently instead of re-reading one big snapshot. All three
+routes share a 2 s host-memory cache: an identical parameter set inside the window is
+served without running the Hive CLI, and `/api/status` + `/api/tasks` share one
+`hive-tasks list --json` result (one refs probe too, not one per route). `/api/events`
+keeps a byte-offset tail cache: the file is parsed once, then only bytes appended since
+the previous read are parsed; a half-written trailing line is retried on the next read.
+Task list payloads (snapshot `tasks`/`lanePages` and `/api/tasks`) never carry `lastRun`;
+the drawer reads it from the id-only `GET ?op=task&id=<id>` detail envelope.
 ## 4. Snapshot
 
 The snapshot is assembled from fixed CLI reads and file reads in the Session cwd and always
-has exactly these top-level fields:
+has exactly these top-level fields. Those CLI reads run concurrently (board, stats, mode,
+roles and the shared task list in `Promise.all`), and the finished payload is cached for
+2 s per Session/repo/queen-state; an in-window repeat returns the same payload without
+touching the shell. Task rows in the snapshot omit `lastRun` (details are id-only).
 
 ```json
 {

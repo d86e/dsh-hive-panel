@@ -167,10 +167,22 @@ interface ConnectionFetchRoute {
 | --- | --- |
 | `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, contract, roles }` |
 | `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, autoQueen, actions: string[], repo }` |
+| `GET /api/status?sessionId=<id>` | `{ at, repo, initialised, writable, queen, contract, counts:{tasks:{total,byState,byRole},events:{total,kinds}}, supervisor:{available,queens,waiting,repos}, cached }`（轻量首屏） |
+| `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `{ items, total, cursor, hasMore, state, search }`，items 不含 `lastRun` |
+| `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `{ items, total, cursor, hasMore, kind }`，增量读取 |
 | `POST /api/hive?op=action&name=<name>&sessionId=<id>`（JSON body） | 动作结果 `{ ok, code, stdout, stderr }` |
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
+- **首屏性能**：`/api/status` 只返回计数 + host 内存 supervisor 摘要（<200ms）；`/api/tasks`、
+  `/api/events` 分开分页。三条轻路由共享 2s host 内存缓存（同参数命中不跑 CLI），
+  `/api/status` 与 `/api/tasks` 复用同一次 `hive-tasks list --json`，refs 也按窗口只探一次；
+  snapshot 内 board/stats/mode/roles/tasks 走 `Promise.all` 并发，整个快照缓存 2s（key 含 queen
+  状态，避免显式 queen-off 后读到旧 queen）。
+- **事件增量**：`.hive/events.jsonl` 首次解析后按字节 offset 缓存，后续只解析追加字节；
+  半行在下次追加时重试，不丢事件。
+- **列表不含 lastRun**：snapshot/tasks 列表都剥离 `lastRun`，抽屉用 `GET /api/hive?op=task&id=`
+  单独取详情（`attachLastRuns` 只在 detail 路径执行）。
 - **契约版本字段**：快照 `contract` = `{ version, repoVersion, status, error }`，记录插件内置
   `CONTRACT_VERSION` 与 `<cwd>/.hive/contract.json` 的差异；女王激活时若 marker 缺失/低于当前版本，
   对已初始化仓库执行一次 `hive init --force`（`ctx.shell` + 配置 `bins.hive`，固定 argv），成功写
@@ -468,7 +480,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 51 checks passed
+# 53 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -490,7 +502,7 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
 跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
 被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
-`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、invariants 的任务命名规则断言
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
 （result-only、40 字符上限、无仓库/阶段前缀与编号、`ai/A5` 反例）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。

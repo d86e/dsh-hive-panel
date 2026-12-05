@@ -168,6 +168,11 @@ DSH 宿主进程
 
 面板的 host 半不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`；浏览器半只在 `localStorage` 里记「女王提示已关闭」。
 
+读取被拆成轻接口并缓存：`/api/status` 只返回计数 + supervisor 摘要（远低于 200ms）用于首屏顶栏，
+`/api/tasks` 与 `/api/events` 分别分页；相同参数在 2 秒 host 内存缓存内直接命中，`/api/status` 与
+`/api/tasks` 共用一次 `hive-tasks list --json`，事件按字节增量读取而不是每次解析整个 JSONL；
+列表不含 `lastRun`，抽屉再按 id 取详情。
+
 ## 与 Hive 其他仓库的关系
 
 | 仓库 | 作用 | 与本面板的关系 |
