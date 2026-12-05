@@ -234,6 +234,11 @@ package linked into the DSH profile, and finally `npx`. If the probe found nothi
 skip the failing PATH attempt and go straight to npx; `/api/status` reports the source
 (`binSource: config|path|npx`). `hive-consensus` is a first-class bin for `events-prune`.
 
+An explicit queen exit is persisted in the repository as `.hive/queen-off`
+(`{ at, reason }`). After a restart the host checks it during startup and every
+auto-activation: no injection, no supervisor queen registration and no anomaly or
+checkpoint delivery. Only an explicit `/queen on` or the panel enable action clears it.
+
 `/queen off` is a full exit, not just prompt suppression: the host asks the supervisor to
 clear that repository's queen registration (stopping checkpoint/anomaly delivery),
 interrupts the current turn through the live Agent when the host supports it (otherwise it

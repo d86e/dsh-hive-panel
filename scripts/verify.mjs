@@ -300,6 +300,14 @@ function createCtx(options = {}) {
   const effects = []
   const live = new Map(options.live ?? [])
   const stored = new Map(options.stored ?? [])
+  // Each fresh shim is a fresh host process: drop persisted queen-off markers
+  // unless a test explicitly simulates a restart (keepQueenOff).
+  if (options.keepQueenOff !== true) {
+    for (const session of live.values()) {
+      const cwd = session?.header?.cwd
+      if (typeof cwd === 'string' && cwd !== '') rmSync(join(cwd, '.hive', 'queen-off'), { force: true })
+    }
+  }
   const shellResult = options.shell ?? defaultShellResult
   const cwdOf = options.cwdOf ?? (session => session.header.cwd)
   const haveShell = options.shell !== null
@@ -1842,6 +1850,69 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(limitedMessages[0].content[0].text, /停止当前工作/)
   ok('/queen off clears the supervisor queen, interrupts the current turn when supported, delivers the stop message, and reports unsupported capabilities')
 }
+// ── 11l. persistent /queen off marker survives a restart ──────────────────
+{
+  const persistRepo = join(fixture, 'persist-repo')
+  mkdirSync(join(persistRepo, '.hive', 'roles'), { recursive: true })
+  writeFileSync(join(persistRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
+  writeFileSync(join(persistRepo, '.hive', 'roles.yaml'), 'roles: []\n')
+  writeFileSync(join(persistRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  const markerPath = join(persistRepo, '.hive', 'queen-off')
+  const persistLive = new Map([['s-persist', { id: 's-persist', header: { id: 's-persist', cwd: persistRepo } }]])
+  const registrations = []
+  const supervisor = {
+    addRepo(repo) { registrations.push('repo:' + repo) },
+    setQueenSession(sessionId) { registrations.push('queen:' + sessionId) },
+    clearQueenSession(repo) { registrations.push('clear:' + repo) },
+  }
+  const shim = createCtx({ live: persistLive, cwdOf: () => persistRepo, supervisor, keepQueenOff: true })
+  host.apply(shim.ctx, {})
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const agent = { session: { id: 's-persist' } }
+  assert.match(section.text({ agent }), /You plan and coordinate/)
+  assert.equal(registrations.filter(entry => entry.startsWith('queen:')).length, 1)
+  const off = await call(shim.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-persist' }, body: {} })
+  assert.equal(off.status, 200)
+  assert.equal(existsSync(markerPath), true, '/queen off must persist .hive/queen-off')
+  const marker = JSON.parse(await readFile(markerPath, 'utf8'))
+  assert.equal(typeof marker.at, 'string')
+  assert.match(marker.reason, /queen off/)
+
+  // Restart: a brand-new host process sees the marker, injects nothing and
+  // never registers the supervisor queen.
+  const restarted = []
+  const restartSupervisor = {
+    addRepo(repo) { restarted.push('repo:' + repo) },
+    setQueenSession(sessionId) { restarted.push('queen:' + sessionId) },
+    clearQueenSession(repo) { restarted.push('clear:' + repo) },
+  }
+  const restartShim = createCtx({ live: persistLive, cwdOf: () => persistRepo, supervisor: restartSupervisor, keepQueenOff: true })
+  host.apply(restartShim.ctx, {})
+  const restartSection = restartShim.sections.find(entry => entry.name === 'hive:queen')
+  assert.equal(restartSection.text({ agent }), '', 'a persisted queen-off must suppress prompt injection after restart')
+  const restartSnap = await call(restartShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-persist' } })
+  assert.equal(restartSnap.body.queen.active, false, 'a persisted queen-off must keep the snapshot inactive')
+  assert.deepEqual(restarted, [], 'a persisted queen-off must not register the supervisor queen')
+
+  // init does not clear the marker; only an explicit queen-on does.
+  await call(restartShim.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-persist' }, body: {} })
+  assert.equal(existsSync(markerPath), true, 'init must not clear the persistent queen-off marker')
+  assert.equal(restartSection.text({ agent }), '')
+  const on = restartShim.commands.get('queen').handler({ agent, rawInput: ' on ', signal: {}, attachments: [], commandId: 'cmd-on' })
+  assert.equal(on.kind, 'success')
+  assert.equal(existsSync(markerPath), false, '/queen on must clear the persistent marker')
+  assert.match(restartSection.text({ agent }), /You plan and coordinate/, '/queen on must restore injection')
+  assert.equal(restarted.filter(entry => entry.startsWith('queen:')).length >= 1, true, '/queen on must register the supervisor queen again')
+
+  // The panel enable action also clears it.
+  writeFileSync(markerPath, JSON.stringify({ at: new Date().toISOString(), reason: '/queen off' }) + '\n')
+  const panelOn = await call(restartShim.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-persist' }, body: {} })
+  assert.equal(panelOn.status, 200)
+  assert.equal(existsSync(markerPath), false, 'the panel queen-on action must clear the marker')
+  const snapOn = await call(restartShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-persist' } })
+  assert.equal(snapOn.body.queen.active, true)
+  ok('/queen off persists .hive/queen-off (at/reason); after restart it blocks injection/registration; only /queen on or panel enable clears it')
+}
 // ── 12. queen activation / scope / exit ─────────────────────────────────────
 {
   const shim = createCtx({
@@ -1917,8 +1988,12 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(off.kind, 'success')
   assert.equal(queenSection.text({ agent }), '')
 
+  // init must not override the persistent opt-out; only an explicit queen-on does.
   await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-live' }, body: {} })
-  assert.notEqual(queenSection.text({ agent }), '')
+  assert.equal(queenSection.text({ agent }), '', 'init must not revive queen mode after /queen off')
+  const renable = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-live' }, body: {} })
+  assert.equal(renable.status, 200)
+  assert.notEqual(queenSection.text({ agent }), '', 'an explicit queen-on clears the persistent marker')
   const exited = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
   assert.equal(exited.status, 200)
   assert.equal(exited.body.ok, true)

@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Persistent `/queen off`: the exit writes `.hive/queen-off` (`{ at, reason }`); startup and
+  auto-activation skip injection, supervisor registration and delivery until an explicit
+  `/queen on` / panel enable clears it.
+
 ### Removed
 
 - The token telemetry added in 1.0.36 (`queenInjection` / `promptCache` status

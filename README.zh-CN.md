@@ -176,6 +176,9 @@ PATH → DSH profile 中 `link:`/`file:` 仓库暴露的绝对 bin → `npx`；�
 女王注入做了 token 治理：完整角色每次激活只注入一次，后续组装用 ≤8192 字符摘要（保留 trusted
 invariants）；`/queen on` 会重新触发一次完整注入。不暴露注入统计字段。
 
+显式 `/queen off` 会写入仓库 `.hive/queen-off`（`{at,reason}`）；重启后启动与每次自动激活都会检查，
+存在则不注入女王、不注册 supervisor、不投递异常/checkpoint；只有显式 `/queen on` 或面板开启才清除标记。
+
 `/queen off` 是完整退出：插件会请 supervisor 注销该仓库的女王登记（停止 checkpoint/异常投递）、
 在宿主 Agent 支持时中断当前回合（不支持会明确告知），并向会话投递「女王已退出，停止当前工作」；
 动作输出与快照 `queen.exit` 会列出每一步结果。supervisor 条目只渲染一个「暂停/恢复」切换按钮（宿主不输出按钮定义），调用 `op=pause|resume`（带 repo），失败显示原因。

@@ -397,7 +397,11 @@ Activation:
 
 Deactivation:
 
-- `/queen off` (calling Session only), `queen-off` action, or `agent/disposed`. An explicit
+- `/queen off` (calling Session only), `queen-off` action, or `agent/disposed`. The exit is
+  persisted in the repository as `<repo>/.hive/queen-off` (`{ at, reason }`): startup and every
+  auto-activation check (prompt assembly, snapshot, `init`) read it and then skip injection,
+  supervisor registration and anomaly/checkpoint delivery. Only an explicit `/queen on` or
+  the panel `queen-on` action clears the marker and reactivates. An explicit
   exit does more than stop the prompt injection: it asks the mounted supervisor to clear the
   queen registration for that repository (`clearQueenSession(repo)` / its documented alias,
   plus `stopDelivery(repo)` when present) so checkpoint and anomaly delivery stop; it
