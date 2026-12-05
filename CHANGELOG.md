@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.24] - 2026-12-05
+
+### Changed
+
+- Renderer and stylesheet re-synced from hive-panel 1.0.17: event rows read as human
+  sentences with localised actor roles, an unknown role collapses to a generic agent
+  (智能体), event details are static, the event strip scrolls infinitely with wheel
+  bubbling and lanes render on the first frame. Browser bundle rebuilt.
+
+### Tests
+
+- 51 checks pass, including the synced event humanising, localisation and fallback.
 ## [1.0.22] - 2026-12-05
 
 ### Added
