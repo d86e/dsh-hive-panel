@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.11] - 2026-12-05
+
+### Changed
+
+- Renderer and stylesheet re-synced from hive-panel 1.0.6: the supervisor heartbeat now
+  shows a semantic state — green normal, amber paused, grey unresponsive — with an
+  explanatory tooltip and the last-seen time. Browser bundle rebuilt.
+
+### Tests
+
+- 43 checks pass, including the synced heartbeat states and the rebuilt client.
+
 ## [1.0.10] - 2026-12-05
 
 ### Fixed
