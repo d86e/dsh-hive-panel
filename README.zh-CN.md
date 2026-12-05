@@ -168,10 +168,10 @@ DSH 宿主进程
 
 面板的 host 半不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`；浏览器半只在 `localStorage` 里记「女王提示已关闭」。
 
-可执行文件在挂载时探测一次并缓存：`config.bins` → Hive 环境变量（`HIVE_BIN`/`HIVE_TASKS_BIN` 等）→
-PATH → DSH profile 中 `link:`/`file:` 仓库暴露的绝对 bin → `npx`；探测确认缺失时直接走 npx，不再每次
-先付失败 PATH spawn 的代价；`/api/status` 的 `binSource` 标出 `config|path|npx`；`hive-consensus`
-是一等 bin（events-prune 使用）。
+可执行文件在挂载时探测一次并缓存：本机 `config.bins`/Hive 环境变量 → **面板自身依赖的 bin**
+（`node_modules/.bin`；package.json 已声明 `@d86e/hive`/`hive-tasks`/`hive-runner`/`hive-consensus`/
+`merge-on-commit`，npm 安装即自带 CLI）→ 用户 PATH → `npx`。产品默认不含绝对路径；探测确认缺失时
+直接走 npx；`/api/status` 的 `binSource` 标出 `config|path|npx`；`hive-consensus` 是一等 bin。
 
 女王注入做了 token 治理：完整角色每次激活只注入一次，后续组装用 ≤8192 字符摘要（保留 trusted
 invariants）；`/queen on` 会重新触发一次完整注入。不暴露注入统计字段。

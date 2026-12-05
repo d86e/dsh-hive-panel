@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The plugin now declares the Hive CLIs as dependencies (`@d86e/hive`, `hive-tasks`,
+  `hive-runner`, `hive-consensus`, `merge-on-commit`), so a plain npm install ships
+  them. Bin resolution probes the package's own dependency bins first, then the user
+  PATH, and only then falls back to `npx`; product defaults contain no absolute paths.
+
 - Persistent `/queen off`: the exit writes `.hive/queen-off` (`{ at, reason }`); startup and
   auto-activation skip injection, supervisor registration and delivery until an explicit
   `/queen on` / panel enable clears it.

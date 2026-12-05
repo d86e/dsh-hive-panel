@@ -121,14 +121,17 @@ implemented. The route is bound to the Session cwd like every other read: `repo`
 `cwd` parameters naming another repository are rejected with `hive/foreign-repo` before any
 CLI runs, and a read-only mount returns `403 hive/read-only`.
 **Bin resolution.** At mount the host probes every logical executable once and caches
-the plan: `config.bins` (an explicit override, absolute or PATH name) -> the Hive CLI
-environment overrides (`HIVE_BIN`, `HIVE_TASKS_BIN`, `HIVE_RUN_BIN`, `MOC_BIN`,
-`HIVE_CONSENSUS_BIN`) -> PATH -> an absolute bin exposed by a package linked into the
-active DSH profile (`link:`/`file:` dependencies and `node_modules/.bin`) -> `npx -y -p
-<package> …`. `consensus` (`hive-consensus`) is a first-class bin, used by
-`events-prune`. When the probe conclusively found no PATH/linked executable, spawns go
-straight to npx instead of paying a failing PATH attempt on every call. The plan's source
-map is exposed as `/api/status` `binSource` (`config` | `path` | `npx`).
+the plan: `config.bins` (an explicit local override, absolute or PATH name) -> the Hive
+CLI environment overrides (`HIVE_BIN`, `HIVE_TASKS_BIN`, `HIVE_RUN_BIN`, `MOC_BIN`,
+`HIVE_CONSENSUS_BIN`) -> this package's **own dependency bins** (`node_modules/.bin` and
+declared dependency package `bin` paths; the plugin declares `@d86e/hive`, `hive-tasks`,
+`hive-runner`, `hive-consensus` and `merge-on-commit`, so a plain npm install ships the
+CLIs) -> the user PATH -> `npx -y -p <package> …`. No absolute path is a product default:
+a `/Users/...` bins map exists only as local profile config. `consensus` (`hive-consensus`)
+is a first-class bin, used by `events-prune`. When the probe conclusively found no
+dependency/PATH executable, spawns go straight to npx instead of paying a failing PATH
+attempt on every call. The plan's source map is exposed as `/api/status` `binSource`
+(`config` | `path` | `npx`).
 **Event pages.** `/api/events` always answers `application/json`. An empty, missing,
 negative or non-numeric `cursor` is clamped to 0 and returns the newest page; a cursor
 past the end returns `{ items: [], hasMore: false }` instead of 404/500; non-finite

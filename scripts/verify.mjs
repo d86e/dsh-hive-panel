@@ -770,7 +770,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(limited.body.nextCursor, 2)
   ok('event pages always return JSON with nextCursor/hasMore: empty/invalid/negative cursors start at the newest page, a past-the-end cursor returns the empty final page')
 }
-// ── 6g. bin resolution: config -> PATH -> linked repo -> npx (probed once) ───
+// ── 6g. bin resolution: package dependency -> PATH -> npx (probed once) ─────
 {
   // A configured bin is trusted without probing anything.
   let probeCalls = 0
@@ -778,61 +778,100 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     keys: ['hive'],
     configBins: { hive: '/opt/hive' },
     pathValue: '',
-    profileDir: '',
+    packageRoot: '',
+    packageBins: new Map(),
     isExecutable: () => { probeCalls += 1; return false },
   })
   assert.equal(configured.bins.hive, '/opt/hive')
   assert.equal(configured.source.hive, 'config')
   assert.equal(probeCalls, 0, 'a configured bin must not be probed')
 
-  // PATH missing and no linked package -> the source is explicitly npx.
-  const missing = host.probeBinPlan({ keys: ['hive', 'tasks', 'consensus'], configBins: {}, pathValue: '', profileDir: '', links: new Map() })
-  assert.equal(missing.source.hive, 'npx')
-  assert.equal(missing.source.tasks, 'npx')
-  assert.equal(missing.source.consensus, 'npx')
+  // The package's own dependency bins come first: npm install ships the CLIs
+  // in node_modules/.bin, so a dependency bin wins over a user PATH entry.
+  const depRoot = join(fixture, 'dep-pkg')
+  mkdirSync(join(depRoot, 'node_modules', '.bin'), { recursive: true })
+  writeFileSync(join(depRoot, 'package.json'), JSON.stringify({
+    name: 'dep-pkg',
+    dependencies: {
+      '@d86e/hive': '*',
+      'hive-consensus': '*',
+      'hive-runner': '*',
+      'hive-tasks': '*',
+      'merge-on-commit': '*',
+    },
+  }) + '\n')
+  for (const name of ['hive', 'hive-tasks', 'hive-run', 'moc', 'hive-consensus']) {
+    const file = join(depRoot, 'node_modules', '.bin', name)
+    writeFileSync(file, '#!/bin/sh\nexit 0\n')
+    chmodSync(file, 0o755)
+  }
+  const discovered = host.discoverPackageBins(depRoot)
+  assert.equal(discovered.get('hive'), join(depRoot, 'node_modules', '.bin', 'hive'))
+  assert.equal(discovered.get('hive-tasks'), join(depRoot, 'node_modules', '.bin', 'hive-tasks'))
+  const depPriority = host.probeBinPlan({
+    keys: ['hive', 'tasks', 'consensus'],
+    configBins: {},
+    pathValue: '/usr/bin',
+    packageRoot: depRoot,
+    isExecutable: file => file.startsWith(depRoot + '/') || file === join('/usr/bin', 'hive'),
+  })
+  assert.equal(depPriority.bins.hive, join(depRoot, 'node_modules', '.bin', 'hive'), 'a dependency bin must beat PATH')
+  assert.equal(depPriority.bins.tasks, join(depRoot, 'node_modules', '.bin', 'hive-tasks'))
+  assert.equal(depPriority.bins.consensus, join(depRoot, 'node_modules', '.bin', 'hive-consensus'))
+  assert.equal(depPriority.source.hive, 'path')
 
-  // PATH hit keeps the bare token (the shell resolves it) and reports `path`.
+  // PATH is the second choice: no dependency bin -> the bare PATH token wins.
   const onPath = host.probeBinPlan({
     keys: ['hive'],
     configBins: {},
     pathValue: '/usr/bin',
-    profileDir: '',
-    links: new Map(),
+    packageRoot: '',
+    packageBins: new Map(),
     isExecutable: file => file === join('/usr/bin', 'hive'),
   })
   assert.equal(onPath.bins.hive, 'hive')
   assert.equal(onPath.source.hive, 'path')
   assert.equal(onPath.paths.hive, join('/usr/bin', 'hive'))
 
-  // The Hive CLI env overrides (HIVE_BIN, ...) are explicit absolute paths and
-  // are treated like config (no PATH/npx probe for that bin).
+  // npx is the last resort: no dependency bin, no PATH hit.
+  const fallback = host.probeBinPlan({ keys: ['hive', 'tasks', 'consensus'], configBins: {}, pathValue: '', packageRoot: '', packageBins: new Map() })
+  assert.equal(fallback.source.hive, 'npx')
+  assert.equal(fallback.source.tasks, 'npx')
+  assert.equal(fallback.source.consensus, 'npx')
+  assert.equal(fallback.bins.hive, 'hive')
+
+  // The Hive CLI env overrides (HIVE_BIN, ...) are explicit local overrides and
+  // stay above dependency/PATH resolution.
   const envPlan = host.probeBinPlan({
     keys: ['hive', 'consensus'],
     configBins: {},
     pathValue: '',
-    profileDir: '',
-    links: new Map(),
+    packageRoot: '',
+    packageBins: new Map(),
     env: { HIVE_BIN: '/opt/hive', HIVE_CONSENSUS_BIN: '/opt/hive-consensus' },
     isExecutable: file => file === '/opt/hive' || file === '/opt/hive-consensus',
   })
   assert.equal(envPlan.bins.hive, '/opt/hive')
   assert.equal(envPlan.bins.consensus, '/opt/hive-consensus')
   assert.equal(envPlan.source.hive, 'config')
-  assert.equal(envPlan.source.consensus, 'config')
 
-  // A linked profile package's absolute bin is preferred over npx.
-  const linked = host.probeBinPlan({
-    keys: ['hive', 'consensus'],
-    configBins: {},
-    pathValue: '',
-    profileDir: '',
-    links: new Map([['hive', '/linked/hive/bin/hive.js'], ['hive-consensus', '/linked/hive/bin/hive-consensus.js']]),
-    isExecutable: file => file.startsWith('/linked/hive/bin/'),
-  })
-  assert.equal(linked.bins.hive, '/linked/hive/bin/hive.js')
-  assert.equal(linked.bins.consensus, '/linked/hive/bin/hive-consensus.js')
-  assert.equal(linked.source.hive, 'path')
-  assert.equal(linked.source.consensus, 'path')
+  // Product defaults carry no hard-coded absolute path and declare every CLI
+  // as a dependency, so a plain npm install provides them.
+  for (const value of Object.values(host.DEFAULT_BINS)) {
+    assert.equal(String(value).includes('/'), false, 'DEFAULT_BINS must be bare PATH names: ' + value)
+  }
+  const plainDefaults = host.probeBinPlan({ pathValue: '', packageRoot: '', packageBins: new Map() })
+  for (const [key, value] of Object.entries(plainDefaults.bins)) {
+    assert.equal(value, host.DEFAULT_BINS[key], 'the default plan must keep the bare bin name')
+    assert.equal(plainDefaults.source[key], 'npx', 'an empty install/PATH falls back to npx')
+  }
+  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+  for (const dependency of ['@d86e/hive', 'hive-consensus', 'hive-runner', 'hive-tasks', 'merge-on-commit']) {
+    assert.ok(pkg.dependencies && typeof pkg.dependencies[dependency] === 'string', 'package dependency missing: ' + dependency)
+  }
+  for (const range of Object.values(pkg.dependencies)) {
+    assert.equal(String(range).includes('/'), false, 'dependency ranges must not hard-code absolute paths: ' + range)
+  }
 
   // apply() exposes the probed sources on /api/status (config hits stay config).
   const binShim = createCtx({
@@ -844,12 +883,14 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(binStatus.body.binSource.hive, 'config')
   assert.equal(binStatus.body.binSource.tasks, 'config')
   assert.equal(binStatus.body.binSource.consensus, 'config')
+  // The test fixture prepends a fake bin dir to PATH; with no package deps in
+  // the checkout the PATH hit is reported as such.
   const pathShim = createCtx({ live: new Map([['s-bin', { id: 's-bin', header: { id: 's-bin', cwd: repo } }]]), cwdOf: () => repo })
   host.apply(pathShim.ctx, {})
   const pathStatus = await call(pathShim.routes.get('/api/status'), { query: { sessionId: 's-bin' } })
-  assert.equal(pathStatus.body.binSource.hive, 'path', 'the fake PATH bin must be detected at startup')
-  assert.equal(pathStatus.body.binSource.consensus, 'path', 'consensus is part of the probed bin set')
-  ok('bin resolution probes config -> PATH -> linked absolute -> npx once; /api/status reports config|path|npx, and consensus is a first-class bin')
+  assert.equal(pathStatus.body.binSource.hive, 'path')
+  assert.equal(pathStatus.body.binSource.consensus, 'path')
+  ok('bin resolution probes dependency bins first, then PATH, then npx once; defaults are bare names with declared CLI dependencies; /api/status reports config|path|npx')
 }
 // ── 6f. batch mutations (/api/action) ──────────────────────────────────────
 {

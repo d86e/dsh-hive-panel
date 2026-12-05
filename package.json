@@ -24,6 +24,13 @@
   "engines": {
     "node": ">=22.19"
   },
+  "dependencies": {
+    "@d86e/hive": "^1.4.7",
+    "hive-consensus": "^1.5.2",
+    "hive-runner": "^1.5.0",
+    "hive-tasks": "^1.10.0",
+    "merge-on-commit": "^1.0.30"
+  },
   "scripts": {
     "test": "npm run check",
     "verify": "node scripts/verify.mjs",

@@ -184,11 +184,13 @@ interface ConnectionFetchRoute {
   原子替换；`events-prune` 调 `hive-consensus events prune --before <ISO>`。每个 id 独立 ok/error，
   部分失败不中断其余；每次批量追加一条 `panel_batch` 审计事件；跨仓参数 400 `hive/foreign-repo`，
   只读挂载 403 `hive/read-only`。`tasks-move` 不实现。
-- **可执行文件解析**：apply 时探测并缓存一次 `binSource`：`config.bins` → Hive 环境变量
-  （`HIVE_BIN`/`HIVE_TASKS_BIN`/`HIVE_RUN_BIN`/`MOC_BIN`/`HIVE_CONSENSUS_BIN`）→ PATH
-  → 当前 DSH profile 里 `link:`/`file:` 仓库暴露的绝对 bin（`node_modules/.bin`）→ `npx -y -p`。
-  `consensus` 是正式 bin（events-prune 使用）；探测确定缺失时直接走 npx，不再每次先付失败的 PATH
-  spawn；`/api/status` 的 `binSource` 标出 `config|path|npx`。
+- **可执行文件解析**：apply 时探测并缓存一次 `binSource`：`config.bins`（本机显式覆盖）→
+  Hive 环境变量（`HIVE_BIN`/`HIVE_TASKS_BIN`/`HIVE_RUN_BIN`/`MOC_BIN`/`HIVE_CONSENSUS_BIN`）→
+  **面板自身依赖的 bin**（`node_modules/.bin` 与依赖包内 bin 路径；package.json 已声明
+  `@d86e/hive`/`hive-tasks`/`hive-runner`/`hive-consensus`/`merge-on-commit`，npm 安装即自带 CLI）
+  → 用户 PATH → `npx -y -p`。产品默认不含任何绝对路径（`/Users/...` 只来自本机 profile 配置）；
+  `consensus` 是正式 bin（events-prune 使用）；探测确定缺失时直接走 npx；`/api/status` 的
+  `binSource` 标出 `config|path|npx`。
 - **持久化 `/queen off`**：退出写 `<repo>/.hive/queen-off`（`{at,reason}`）；启动与每次自动激活
   （prompt/snapshot/init）检查该标记，存在则不注入、不注册 supervisor、不投递；只有显式
   `/queen on` 或面板 `queen-on` 才清除（init 不会清除；`/queen on` 同时重新注册 supervisor）。
@@ -531,7 +533,7 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
 跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
 被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
-`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、`/queen off` 退出副作用（supervisor clearQueenSession、Agent 中断、停止消息投递、不支持时明确报告、快照 queen.exit）、持久化 `/queen off`（.hive/queen-off 标记跨重启抑制注入/注册/投递，仅显式 queen-on 清除）、token 治理（首轮完整、后续 ≤8192 字符摘要）、面板唯一 supervisor toggle（暂停/恢复一个按钮，宿主无按钮定义）、面板 pause/resume 调用带 repo 并显示失败原因、事件分页 cursor 健壮性（空/非法/负数回最新页、越界空页、nextCursor/hasMore、Content-Type JSON）、bin 解析（config 命中不探测、PATH 缺失 npx 标记、linked 绝对路径优先、consensus 一等 bin）、批量写动作（tasks-rm 逐条执行 + 部分失败、events-delete 按键删除/原子重写/.bak 备份、events-prune 调 hive-consensus、panel_batch 审计事件、跨仓与只读拒绝）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、`/queen off` 退出副作用（supervisor clearQueenSession、Agent 中断、停止消息投递、不支持时明确报告、快照 queen.exit）、持久化 `/queen off`（.hive/queen-off 标记跨重启抑制注入/注册/投递，仅显式 queen-on 清除）、token 治理（首轮完整、后续 ≤8192 字符摘要）、面板唯一 supervisor toggle（暂停/恢复一个按钮，宿主无按钮定义）、面板 pause/resume 调用带 repo 并显示失败原因、事件分页 cursor 健壮性（空/非法/负数回最新页、越界空页、nextCursor/hasMore、Content-Type JSON）、bin 解析（config 命中不探测、依赖 bin 优先、PATH 次之、npx 兜底、默认无绝对路径、consensus 一等 bin）、批量写动作（tasks-rm 逐条执行 + 部分失败、events-delete 按键删除/原子重写/.bak 备份、events-prune 调 hive-consensus、panel_batch 审计事件、跨仓与只读拒绝）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
 （result-only、40 字符上限、无仓库/阶段前缀与编号、`ai/A5` 反例）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
@@ -552,6 +554,6 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
   第一次快照时即进入女王模式；用户可用 `/queen off`（本进程内抑制）或配置 `autoQueen: false`
   （全局关闭自动）退出该行为。
 - 面板触发的命令**不进会话审计**，也没有 approval；需要硬边界时应把操作建模成 turn 内 tool 调用。
-- `hive`/`hive-tasks` 不在 DSH PATH 时，宿主先按 PATH 名执行，失败后自动用
-  `npx -y -p <包> ...` 重试一次；两者都失败才返回带安装提示的非 0 退出码或空数据。显式配置的
-  绝对路径不会被替换。
+- `hive`/`hive-tasks` 的解析顺序是：本机 `config.bins`/Hive 环境变量 → 面板自身依赖 bin
+  （npm 安装自带）→ 用户 PATH → `npx -y -p <包> ...` 兜底；产品默认不含绝对路径，显式配置的
+  本机绝对路径不会被替换。

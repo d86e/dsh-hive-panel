@@ -228,11 +228,13 @@ appends a `panel_batch` audit event. `events-delete` rewrites events.jsonl atomi
 `.bak` backup; `events-prune` calls `hive-consensus events prune`. `tasks-move` is not
 implemented; read-only mounts reject batches.
 
-Executables are probed once at mount and cached: `config.bins` first, then the Hive
-environment overrides (`HIVE_BIN`, `HIVE_TASKS_BIN`, …), PATH, an absolute bin from a
-package linked into the DSH profile, and finally `npx`. If the probe found nothing, spawns
-skip the failing PATH attempt and go straight to npx; `/api/status` reports the source
-(`binSource: config|path|npx`). `hive-consensus` is a first-class bin for `events-prune`.
+Executables are probed once at mount and cached: local `config.bins` / Hive env overrides,
+then this package's own dependency bins (`node_modules/.bin`; the plugin declares
+`@d86e/hive`, `hive-tasks`, `hive-runner`, `hive-consensus`, `merge-on-commit`, so npm
+install ships the CLIs), then the user PATH, and finally `npx`. No absolute path is a
+product default. If the probe found nothing, spawns skip the failing PATH attempt and go
+straight to npx; `/api/status` reports the source (`binSource: config|path|npx`).
+`hive-consensus` is a first-class bin for `events-prune`.
 
 An explicit queen exit is persisted in the repository as `.hive/queen-off`
 (`{ at, reason }`). After a restart the host checks it during startup and every
