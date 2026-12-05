@@ -19,6 +19,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The exit-hint assertion and the fallback-role assertion expect the task wording; `npm run
   check` passes.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.30` on 2026-12-05.
+
 ## [1.0.29] - 2026-12-05
 
 ### Changed
