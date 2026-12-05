@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.13] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.7: supervisor health prefers the top-level
+  `lastTickAt`, so a long drain no longer reports the supervisor as unresponsive, and
+  the repository scope meta is shown alongside. Browser bundle rebuilt.
+
+### Tests
+
+- 48 checks pass, including the synced top-tick health and the scope meta.
+
 ## [1.0.12] - 2026-12-05
 
 ### Fixed
