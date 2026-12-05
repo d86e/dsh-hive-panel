@@ -66,9 +66,17 @@ Requests:
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 | wrong method | `405` |
 | invalid JSON body (op=action) | `400 { ok:false, code:2, stdout:'', stderr:'hive/invalid-body: …' }` |
+| `repo` / `repoPath` / `cwd` parameter naming another repository | snapshot/actions: `400 { ok:false, error:{ code:'hive/foreign-repo', message } }`; action: `400 { ok:false, code:2, stdout:'', stderr:'hive/foreign-repo: …' }` |
 
 `name=queen-on` and `name=queen-off` are accepted in read-only mode because they only
 touch host memory.
+
+**Repository binding.** Every request is bound to the `sessionId` it names: the host
+resolves that Session's cwd and never accepts a path from the client. A `repo`, `repoPath`
+or `cwd` query/body parameter is allowed only when it resolves to the same repository root
+(clients may echo the snapshot's `repo`); any other value — including a relative path that
+escapes with `..` — is rejected with `hive/foreign-repo` before any shell command runs. The
+action envelope carries that code in `stderr`, so the panel toast shows the reason.
 
 ## 4. Snapshot
 
@@ -377,6 +385,16 @@ the PTC preset** (the Hive tools may not be exposed directly — call them insid
 as `await tools.hive_*`, e.g. `await tools.hive_tasks({ action: "list" })`; not seeing a
 directly exposed tool does not mean the tool is missing). Both are injected in English and
 Chinese as well.
+
+A per-Session **repository scope line** follows the static invariants and names the absolute
+root: "you may only operate on the repository rooted at `<cwd>`; reject and ignore every
+hive_* call, task, card, digest, worker Session or supervisor request that names another
+repository". Two Sessions in different repositories therefore receive different injected
+contracts. When the mounted supervisor blocks a queen `hive_*` call for naming another
+repository, it records `crossRepoBlocked` / `lastCrossRepoBlocked { tool, repo, cwd, at }`
+in `/api/hive-runner?op=status`; the panel renders that rejection as a toast and in the
+supervisor tooltip (tool, requested repo, allowed cwd), so the human sees the reason and not
+only the backend refusal.
 Goals become Hive tasks and the supervisor dispatches them; discussion creates tasks only when
 the human asks to execute. The block is plugin-owned and cannot be overridden by the workspace file.
 The fallback and the exit hint both carry the coordinator contract (fine-grained tasks,

@@ -279,6 +279,12 @@ supervisor registration happens on the same first assembly.
   Session audit log. The security boundary is the Session sandbox plus the host-side
   action allowlist; `writable: true` hands the panel repo-scoped command ability. Keep it
   `false` when you only need to watch.
+- Every snapshot/action is bound to the Session's own repository: `repo`/`repoPath`/`cwd`
+  parameters may only echo that root, and a cross-repository value is rejected with
+  `hive/foreign-repo` before any command runs (the panel toast shows the reason). The queen's
+  injected contract names its absolute repository root and only that repository; when the
+  supervisor blocks a queen `hive_*` call for another repository, the panel surfaces that
+  rejection (tool, requested repo, allowed cwd) as a toast and in the supervisor tooltip.
 - The queen role text comes from `<repo>/.hive/roles/queen.md` and is treated as
   low-trust input: it is labelled as untrusted, has a built-in coordinator fallback and is
   capped at 32768 characters. A plugin-owned **trusted invariants** block is always injected

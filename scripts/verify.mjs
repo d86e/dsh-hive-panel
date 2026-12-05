@@ -89,10 +89,37 @@ assert.ok(clientSource.includes('hiveOpenSession'), 'the client bundle never for
 assert.ok(clientSource.includes('drawer.openChat'), 'the inlined renderer lost the Open agent chat copy')
 assert.ok(clientSource.includes('boardError'), 'the inlined renderer lost the board diagnostic rendering')
 assert.ok(clientSource.includes('initialised: true'), 'the client bundle never switches out of the init card on success')
+assert.ok(clientSource.includes('crossRepoBlocked'), 'the panel never reads the supervisor cross-repository rejection counter')
+assert.ok(clientSource.includes('lastCrossRepoBlocked'), 'the panel never reads the last cross-repository rejection')
+assert.ok(clientSource.includes('supervisor.scopeBlocked'), 'the panel never renders a cross-repository rejection reason')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
 ok('the init success path switches the panel to the board immediately')
+ok('the panel surfaces supervisor cross-repository rejections with their reason')
+
+// The panel renders the rejection reason itself (not only the backend refusing):
+// normalizeSupervisorMeta reads the supervisor status fields and formatScopeBlocked
+// names the blocked tool, requested repo and the only allowed cwd.
+{
+  const panelPath = join(root, 'src', 'panel.js')
+  const panelModule = await import(pathToFileURL(panelPath).href + '?verify=' + Date.now())
+  const meta = panelModule.normalizeSupervisorMeta({
+    crossRepoBlocked: 1,
+    lastCrossRepoBlocked: { tool: 'hive_tasks', repo: '/other-repo', cwd: '/mine-repo', at: '2026-12-05T00:00:00.000Z' },
+  })
+  assert.equal(meta.count, 1)
+  assert.deepEqual(meta.last, { tool: 'hive_tasks', repo: '/other-repo', cwd: '/mine-repo', at: '2026-12-05T00:00:00.000Z' })
+  const enReason = panelModule.formatScopeBlocked(meta, key => panelModule.messages.en[key] ?? key)
+  assert.match(enReason, /hive_tasks/, 'the reason must name the blocked tool')
+  assert.match(enReason, /\/other-repo/, 'the reason must name the requested repository')
+  assert.match(enReason, /\/mine-repo/, 'the reason must name the allowed repository')
+  assert.match(enReason, /rejected/)
+  const zhReason = panelModule.formatScopeBlocked(meta, key => panelModule.messages.zh[key] ?? key)
+  assert.match(zhReason, /跨仓库/, 'the Chinese rejection reason must be available')
+  assert.equal(panelModule.formatScopeBlocked({ count: 0, last: null }, () => ''), '')
+  ok('the panel renders the blocked tool, requested repo and allowed cwd for a cross-repository rejection')
+}
 
 const React = {
   createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
@@ -217,6 +244,9 @@ writeFileSync(join(repo, '.hive', 'events.jsonl'), '{"ts":"2026-01-01T00:00:00.0
 writeFileSync(join(repo, '.hive', 'limits.json'), JSON.stringify({ coder: 2, tester: 0 }))
 const other = join(fixture, 'other')
 mkdirSync(other, { recursive: true })
+const repoB = join(fixture, 'repo-b')
+mkdirSync(join(repoB, '.hive', 'roles'), { recursive: true })
+writeFileSync(join(repoB, '.hive', 'roles', 'queen.md'), '# Queen B\n\nYou plan, you do not code (repo B).\n')
 
 function defaultShellResult(spec) {
   const command = spec.command
@@ -1124,6 +1154,78 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(sessions, ['s-orphan'])
   assert.deepEqual(repoCalls, [repo])
   ok('the parentSession===queen fallback skips worker Sessions but keeps top-level injection and registration')
+}
+
+// ── 11g. queen injection is bound to the Session's own repository ─────────
+{
+  const shim = createCtx({
+    live: new Map([
+      ['s-a', { id: 's-a', header: { id: 's-a', cwd: repo } }],
+      ['s-b', { id: 's-b', header: { id: 's-b', cwd: repoB } }],
+    ]),
+    cwdOf: session => (session.id === 's-b' ? repoB : repo),
+    // Keep both snapshots on the prompt path so no refs/marker auto-activation
+    // can hide a repository mix-up.
+    shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
+  })
+  host.apply(shim.ctx, {})
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const textA = section.text({ agent: { session: { id: 's-a' } } })
+  const textB = section.text({ agent: { session: { id: 's-b' } } })
+  assert.ok(textA.includes('[hive:queen] repository scope'), 'the injected text must carry the repository scope line')
+  assert.ok(textA.includes('"' + repo + '"'), 'session A must name its own repository root')
+  assert.equal(textA.includes('"' + repoB + '"'), false, 'session A must never name another repository root')
+  assert.ok(textA.includes('仓库范围'), 'the repository scope must be injected in Chinese too')
+  assert.ok(textB.includes('"' + repoB + '"'), 'session B must name its own repository root')
+  assert.equal(textB.includes('"' + repo + '"'), false, 'session B must never name another repository root')
+  assert.notEqual(textA, textB, 'two repositories must not receive the same injected contract')
+
+  const route = shim.routes.get('/api/hive')
+  const snapA = await call(route, { query: { op: 'snapshot', sessionId: 's-a' } })
+  const snapB = await call(route, { query: { op: 'snapshot', sessionId: 's-b' } })
+  assert.equal(snapA.body.repo, repo)
+  assert.equal(snapB.body.repo, repoB)
+  ok('each Session is injected/queried with its own repository root; two repos do not leak into each other')
+}
+
+// ── 11h. cross-repository page/action parameters are rejected with a reason ──
+{
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'claim'") ? { exitCode: 0, stdout: '{"id":"c1"}\n' } : defaultShellResult(spec)),
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+
+  // Snapshot/action query parameters may echo the Session repo, never another one.
+  const foreignSnap = await call(route, { query: { op: 'snapshot', sessionId: 's-live', repo: other } })
+  assert.equal(foreignSnap.status, 400)
+  assert.equal(foreignSnap.body.error.code, 'hive/foreign-repo')
+  assert.match(foreignSnap.body.error.message, /is bound to repository/)
+  assert.match(foreignSnap.body.error.message, /cross-repository parameter repo=/)
+  const ownSnap = await call(route, { query: { op: 'snapshot', sessionId: 's-live', repo } })
+  assert.equal(ownSnap.status, 200)
+  assert.equal(ownSnap.body.repo, repo)
+  const foreignCatalog = await call(route, { query: { op: 'actions', sessionId: 's-live', repo: other } })
+  assert.equal(foreignCatalog.status, 400)
+  assert.equal(foreignCatalog.body.error.code, 'hive/foreign-repo')
+
+  // Action bodies are bound to the Session repo as well; a foreign repo is rejected
+  // before anything spawns, and the reason reaches the panel in stderr.
+  const before = shim.executions.length
+  const foreignAction = await call(route, { method: 'POST', query: { op: 'action', name: 'claim', sessionId: 's-live' }, body: { id: 'c1', repo: other } })
+  assert.equal(foreignAction.status, 400)
+  assert.equal(foreignAction.body.ok, false)
+  assert.equal(foreignAction.body.code, 2)
+  assert.match(foreignAction.body.stderr, /^hive\/foreign-repo: /)
+  assert.match(foreignAction.body.stderr, /cross-repository parameter repo=/)
+  assert.equal(shim.executions.length, before, 'a rejected cross-repository action must not spawn')
+  const ownAction = await call(route, { method: 'POST', query: { op: 'action', name: 'claim', sessionId: 's-live' }, body: { id: 'c1', repo } })
+  assert.equal(ownAction.status, 200)
+  assert.equal(ownAction.body.ok, true)
+  assert.equal(shim.executions.length, before + 1, 'the same-repository action still runs')
+  ok('cross-repository query/body parameters are rejected with hive/foreign-repo and the reason reaches the panel')
 }
 
 // ── 12. queen activation / scope / exit ─────────────────────────────────────

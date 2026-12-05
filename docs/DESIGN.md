@@ -171,6 +171,13 @@ interface ConnectionFetchRoute {
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
+- **仓库绑定（逐层隔离）**：任何请求只认 `sessionId` → 该会话 cwd；`repo`/`repoPath`/`cwd`
+  查询或 body 参数只有解析后等于该 cwd 才接受（客户端可回显 snapshot 的 `repo`），其他值
+  （含 `..` 逃逸）在 spawn 前返回 `hive/foreign-repo`：snapshot/actions 是 error JSON，动作进入
+  `stderr`（面板 toast 显示被拒原因）。
+- **UI 显示跨仓拒绝**：面板读 `/api/hive-runner?op=status` 的 `crossRepoBlocked` /
+  `lastCrossRepoBlocked { tool, repo, cwd, at }`；出现新拒绝时弹 toast（含工具、请求仓库、
+  允许的 cwd），并写进 supervisor 条目的 tooltip，而不只是后端 tool result 里报错。
 - 方法不匹配返回 405；JSON body 非法返回 400，动作请求仍保持 `{ ok, code, stdout, stderr }` 形状。
 - 快照里的 `writable` 来自插件配置（默认 `false`），与 `hive-panel` 的只读语义一致。
 - 快照里的 `queen` 是 host 内存状态：`{ active: boolean, source: 'auto'|'manual'|null, repo }`；
@@ -335,7 +342,9 @@ token（PATH 名或绝对路径）。
   worker 动作女王不得调用，实现交给 supervisor；**仓库范围**（只处理自己仓库的摘要/任务/异常/worker 会话，
   其他仓库一律忽略）与 **PTC 工具调用方式**（Hive 工具可能不直接暴露，在 `run_code` 里用
   `await tools.hive_*` 调用，例如 `await tools.hive_tasks({ action: "list" })`；看不到直接工具≠工具不存在），
-  中英各一句；这样老仓库不重跑 init 也能拿到该边界。总长 **≤ 32768 字符**；超长截断并标注
+  中英各一句；这样老仓库不重跑 init 也能拿到该边界。每次注入还会在 invariants 后追加**动态仓库范围行**
+  `formatRepoScope(cwd)`，写明“你只能操作根目录为 "<绝对 cwd>" 的这一个仓库”，不同仓库会话拿到不同文本。
+  总长 **≤ 32768 字符**；超长截断并标注
   `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`；兜底与退出提示
   都写明协调者契约（细粒度卡、每卡必须有验收命令、排序/监督/审查/汇报，永不写码）。
 - **不污染会话日志**：不 append 自定义 session 事件（第三方未知事件会让 resume 拒绝解释日志），
@@ -450,7 +459,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 44 checks passed
+# 48 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -469,7 +478,10 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 invariants 的工具边界与范围/工具调用断言（write/edit/apply_patch/bash/cua/claim、hive_*、
 own repository/其他仓库、run_code + await tools.hive_*、32768 上限与 40k 截断）；
 worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `parentSession===queen` 兜底），
-配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write。
+配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
+跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
+被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 

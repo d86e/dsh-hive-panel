@@ -204,6 +204,7 @@ DSH 宿主进程
 - 命令经 DSH 的 shell 执行层执行：当前 Session 的 sandbox 策略、凭证擦除、超时、输出上限和取消都会生效。插件自己不 spawn 进程。
 - 面板触发的动作**不经过审批**，也不写进会话审计。安全边界是「当前 Session sandbox + host 侧动作白名单」；`writable: true` 相当于把仓库范围内的命令能力交给这个看板。只需要看时保持 `false`。
 - 女王角色文本来自 `<repo>/.hive/roles/queen.md`，按低信任输入处理：带不可信标注、缺失时用内置的协调者兜底、总长上限 32768 字符。插件自有 invariants 还会限定女王只处理本仓库的摘要/任务（其他仓库忽略），并说明 PTC 预设下 Hive 工具需在 `run_code` 里用 `await tools.hive_*` 调用。
+- 仓库隔离逐层生效：快照/动作只认 `sessionId` 对应会话的 cwd，`repo`/`repoPath`/`cwd` 参数只允许回显该根目录，其他仓库在执行前返回 `hive/foreign-repo`（面板 toast 显示原因）；女王注入文本会写明「你只能操作根目录为 <绝对 cwd> 的这一个仓库」；supervisor 拒绝女王跨仓 `hive_*` 调用时，面板用 toast 和 supervisor tooltip 显示被拒的 tool、请求仓库与允许的 cwd。
 - 要把 DSH Web 暴露到本机之外，先在 DSH 层做认证或反向代理。
 
 ## 开发
