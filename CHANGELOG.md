@@ -12,6 +12,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.37] - 2026-12-06
+
+### Removed
+
+- Token telemetry fields (`promptCache` / `queenInjection`) and their panel
+  subscriptions are gone. Queen injection keeps only the useful behaviour: the first
+  turn injects the full contract and later turns inject a ≤8K-character summary.
+
+### Tests
+
+- 60 checks pass, including the first-full/later-summary injection without the
+  removed telemetry fields.
 ## [1.0.36] - 2026-12-06
 
 ### Added
