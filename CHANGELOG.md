@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - 51 checks pass, including the synced expanded-row flow and scroll anchor.
+### Published
+
+- npm: `dsh-hive-panel@1.0.27` on 2026-12-05.
+
 ## [1.0.26] - 2026-12-05
 
 ### Fixed
