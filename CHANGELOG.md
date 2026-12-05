@@ -24,6 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - 41 checks cover the `addRepo` registration path, initialised-marker discovery, the
   widened invariants copy and the unchanged suppression rules.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.5` on 2026-12-05.
+
 ## [1.0.4] - 2026-12-05
 
 ### Fixed
