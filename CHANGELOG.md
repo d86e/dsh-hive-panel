@@ -26,6 +26,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - 48 checks cover the per-repository injection, foreign-repo query/body rejection with
   zero spawn, the panel-side rejection toast/tooltip (en + zh) and the 32768 role cap.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.12` on 2026-12-05.
+
 ## [1.0.11] - 2026-12-05
 
 ### Changed
