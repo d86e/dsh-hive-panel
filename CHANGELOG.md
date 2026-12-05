@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.29] - 2026-12-05
+
+### Changed
+
+- Renderer re-synced from hive-panel 1.0.22: the concurrency settings merge every
+  task role into the role list and show each limit's source, and expanded event
+  details are indented under their row. Browser bundle rebuilt.
+
+### Tests
+
+- 51 checks pass, including the synced role merge and source labels.
 ## [1.0.28] - 2026-12-05
 
 ### Changed
