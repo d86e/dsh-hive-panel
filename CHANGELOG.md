@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.18] - 2026-12-05
+
+### Added
+
+- The task dialog shows "Depends on" / "Blocks" blocks (task dependencies and
+  dependents): each entry is clickable and jumps to that task, and a block is hidden when
+  empty.
+
+### Changed
+
+- The dialog's three sections (result, run history, dependencies) share one `createSection`
+  helper — 14px title, 12px grey description, one container, one spacing rhythm and one
+  collapse behaviour — re-synced from hive-panel 1.0.12 with the browser bundle rebuilt.
+
+### Tests
+
+- 48 checks pass, including the synced dependency blocks and unified sections.
+
 ## [1.0.16] - 2026-12-05
 
 ### Changed
