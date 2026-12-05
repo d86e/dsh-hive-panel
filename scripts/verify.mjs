@@ -294,12 +294,14 @@ function createCtx(options = {}) {
     },
   }
   const sessionPersistence = stored.size === 0 ? undefined : { async stat(id) { return stored.get(id) } }
+  const supervisor = options.supervisor
   const ctx = {
     effect(run) { const dispose = run(); effects.push(dispose); return dispose },
     get(name) {
       if (name === 'shell') return shell
       if (name === 'sandboxPolicy') return sandboxPolicy
       if (name === 'sessionPersistence') return sessionPersistence
+      if (name === 'hiveSupervisor') return supervisor
       return undefined
     },
     sessions: { get(id) { return live.get(id) } },
@@ -912,6 +914,83 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   ok('without ctx.shell the plugin refuses to mount (no child_process fallback)')
 }
 
+// ── 11b. prompt auto-injection works without the panel ─────────────────────
+{
+  const calls = []
+  const supervisor = { setQueenSession(sessionId) { calls.push(sessionId) } }
+  const shim = createCtx({
+    live: new Map([
+      ['s-auto', { id: 's-auto', header: { id: 's-auto', cwd: repo } }],
+      ['s-plain', { id: 's-plain', header: { id: 's-plain', cwd: other } }],
+      ['s-worker', { id: 's-worker', header: { id: 's-worker', cwd: repo, origin: 'subagent', delegationDepth: 1 } }],
+    ]),
+    cwdOf: session => (session.id === 's-plain' ? other : repo),
+    // Keep the repos uninitialised at the snapshot layer so this test observes
+    // the prompt auto-injection path, not the panel snapshot auto-activation.
+    shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
+    supervisor,
+  })
+  host.apply(shim.ctx, {})
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const autoAgent = { session: { id: 's-auto' } }
+  const plainAgent = { session: { id: 's-plain' } }
+
+  // No panel/snapshot request happened: the very first assembly injects.
+  const text = section.text({ agent: autoAgent })
+  assert.match(text, /You plan and coordinate; you never write code/)
+  assert.ok(text.includes(join(repo, '.hive', 'roles', 'queen.md')), 'the auto-injected text must name its role file')
+  assert.ok(text.includes('[hive:queen] trusted invariants'), 'prompt auto-injection must carry the trusted invariants')
+  assert.deepEqual(calls, ['s-auto'], 'prompt auto-injection must register the queen Session with the supervisor')
+  assert.equal(section.text({ agent: autoAgent }), text, 'repeat assemblies reuse the same injection')
+  assert.deepEqual(calls, ['s-auto'], 'the supervisor registration must be idempotent')
+  assert.equal(section.text({ agent: plainAgent }), '', 'a Session whose cwd has no queen role file must not be injected')
+  assert.deepEqual(calls, ['s-auto'], 'a Session in another repository is never registered')
+  // Card workers / delegated children share the repo cwd but must never be queens.
+  const workerAgent = { session: { id: 's-worker', header: { id: 's-worker', cwd: repo, origin: 'subagent', delegationDepth: 1 } } }
+  assert.equal(section.text({ agent: workerAgent }), '', 'a subagent Session must never be auto-queened')
+  assert.deepEqual(calls, ['s-auto'], 'a subagent Session must never overwrite the supervisor queen registration')
+
+  // The panel still sees the state through the normal snapshot field.
+  const snap = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-auto' } })
+  assert.deepEqual(snap.body.queen, { active: true, source: 'auto', repo })
+  const plainSnap = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-plain' } })
+  assert.deepEqual(plainSnap.body.queen, { active: false, source: null, repo: other })
+  ok('the first system-prompt assembly auto-injects the queen and registers the supervisor, without a panel request')
+}
+
+// ── 11c. prompt auto-injection respects /queen off, autoQueen and init state ──
+{
+  // /queen off suppresses prompt auto-injection for that Session only.
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, {})
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const agent = { session: { id: 's-live' } }
+  assert.match(section.text({ agent }), /You plan and coordinate/)
+  const off = shim.commands.get('queen').handler({ agent, rawInput: ' off ', signal: {}, attachments: [], commandId: 'cmd-off' })
+  assert.equal(off.kind, 'success')
+  assert.equal(section.text({ agent }), '', '/queen off must stop prompt auto-injection')
+  assert.equal(section.text({ agent }), '', 'the explicit-off suppression must stick across assemblies')
+
+  // autoQueen=false disables prompt auto-injection entirely; manual /queen on still works.
+  const offShim = createCtx({ live, cwdOf })
+  host.apply(offShim.ctx, { autoQueen: false })
+  const offSection = offShim.sections.find(entry => entry.name === 'hive:queen')
+  assert.equal(offSection.text({ agent }), '', 'autoQueen=false must not inject a queen')
+  const manual = offShim.commands.get('queen').handler({ agent, rawInput: ' on ', signal: {}, attachments: [], commandId: 'cmd-on' })
+  assert.equal(manual.kind, 'success')
+  assert.match(offSection.text({ agent }), /You plan and coordinate/, 'manual /queen on still activates with autoQueen=false')
+
+  // An uninitialised repository has no .hive/roles/queen.md and is never injected.
+  const plainShim = createCtx({
+    live: new Map([['s-plain', { id: 's-plain', header: { id: 's-plain', cwd: other } }]]),
+    cwdOf: () => other,
+  })
+  host.apply(plainShim.ctx, {})
+  const plainSection = plainShim.sections.find(entry => entry.name === 'hive:queen')
+  assert.equal(plainSection.text({ agent: { session: { id: 's-plain' } } }), '', 'an uninitialised repo must not inject a queen')
+  ok('prompt auto-injection honours /queen off, autoQueen=false and uninitialised repositories')
+}
+
 // ── 12. queen activation / scope / exit ─────────────────────────────────────
 {
   const shim = createCtx({
@@ -935,7 +1014,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(queenModule.QUEEN_EXIT_HINT.includes('never call subagent tools'), 'the exit hint must repeat the implementation ban')
   const agent = { session: { id: 's-live' } }
   const otherAgent = { session: { id: 's-other' } }
-  assert.equal(queenSection.text({ agent }), '')
+  // The cwd has .hive/roles/queen.md, so the first assembly auto-injects (12a);
+  // init keeps the Session queen and remains idempotent.
+  assert.match(queenSection.text({ agent }), /You plan and coordinate/)
   const init = await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-live' }, body: {} })
   assert.equal(init.status, 200)
   assert.equal(init.body.ok, true)
@@ -1003,7 +1084,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   const agent = { session: { id: 's-live' } }
   const snapshot = () => call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
 
-  assert.equal(section.text({ agent }), '')
+  // The prompt section auto-injects before any panel request (12a); the
+  // snapshot still reports the same auto source.
+  assert.match(section.text({ agent }), /You plan and coordinate/)
   const first = await snapshot()
   assert.equal(first.status, 200)
   assert.deepEqual(first.body.queen, { active: true, source: 'auto', repo })

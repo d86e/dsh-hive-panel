@@ -287,7 +287,16 @@ token（PATH 名或绝对路径）。
 
 ## 6. 女王激活（`lib/queen.js`）
 
-- **自动触发（默认）**：`op=snapshot` 返回前已经跑过 `refs/hive/v1` 探针；若仓库已初始化、
+- **与面板解耦的自动注入（默认）**：`hive:queen` system-prompt section 每次
+  `ctx.systemPrompt.assemble()` 都会带着该会话的 `agent` 求值。若会话未激活、未被
+  `/queen off` 抑制、`autoQueen !== false`，且其 cwd 存在 `.hive/roles/queen.md`，
+  就在**首次组装时**自动 mark（source auto）、注入角色文本 + `QUEEN_INVARIANTS`，并调用
+  `registerQueenSession(sessionId)` 向 `ctx.get('hiveSupervisor')` 幂等登记。这条路径不需要
+  打开面板，所以 DSH 重启后面板没开、或用户直接对 chat 说目标时，会话仍是女王而不是普通
+  coding agent；只看**当前会话的 cwd**，不同仓库互不影响。subagent 会话
+  （`session.header.origin === 'subagent'` 或 `delegationDepth > 0`）被排除：卡 worker 与父会话
+  共享仓库 cwd，若自动注入会污染 worker 并把 supervisor 的 queen 登记顶掉。
+- **面板触发的自动标记**：`op=snapshot` 返回前已经跑过 `refs/hive/v1` 探针；若仓库已初始化、
   `config.autoQueen !== false` 且该 Session 没有被显式关闭，则调用
   `queen.autoMark({ sessionId, cwd })`。`autoMark` 幂等：已激活的 Session 不重读/重写角色文件，
   被显式关闭的 Session 直接跳过。这样在 CLI 里已经 `hive init` 过的仓库（如 queen-sandbox）
@@ -424,7 +433,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 37 checks passed
+# 39 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -436,7 +445,9 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 `roles` 快照（角色列表 + 持久限额）、`roles-add`（含 description）的参数校验/argv/仓库 cwd、
 重复角色的 CLI stderr 透传、`roles-remove` 的 argv/非法名/只读 403/CLI 失败透传，以及 `remove` 的卡片 id 校验；
 另有 `initialised` 只靠 `.hive/roles.yaml`/`.hive/config.json` 即为 true、init 动作后立即 true、
-两者与 ref 都无才为 false，以及 client bundle 的 init 成功即时切面检查。
+两者与 ref 都无才为 false，以及 client bundle 的 init 成功即时切面检查；prompt 首次组装自动注入
+（含 `QUEEN_INVARIANTS`、supervisor 幂等登记、跨仓库隔离）、`/queen off` 后不注入、
+`autoQueen=false` 不注入、未初始化仓库不注入。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 

@@ -302,34 +302,48 @@ never appends Session events.
 
 Activation:
 
-1. **Auto (default).** Before returning a `200` snapshot, the host probes
-   `refs/hive/v1` in the Session cwd. When the ref exists, `autoQueen` is not
-   `false`, and the Session was not explicitly closed, an inactive Session is marked
-   queen with `source: "auto"`. An already active Session is not rewritten.
-2. **`init` action.** A successful `init` followed by the `refs/hive/v1` probe marks
-   the Session with `source: "manual"`.
-3. **`queen-on` action / `/queen on`.** Explicit activation; re-reads the role file
+1. **First prompt assembly (default, panel-independent).** The `hive:queen` section
+   evaluates on every `ctx.systemPrompt.assemble()` with the Session's `agent`. While
+   the Session is not active/suppressed and `autoQueen` is not `false`, a cwd that
+   contains `.hive/roles/queen.md` auto-marks the Session (`source: "auto"`), injects
+   the role + trusted invariants, and registers it with the supervisor. This is the
+   path that keeps a restarted DSH, or a Session that never opened the panel, on the
+   queen contract instead of a plain coding agent; only that Session's cwd is read.
+   Subagent Sessions (`header.origin === "subagent"` or a positive
+   `header.delegationDepth`) are excluded: card workers share the repository cwd and
+   must never be auto-queened or overwrite the supervisor's queen registration.
+2. **Snapshot auto (default).** Before returning a `200` snapshot, the host probes
+   `refs/hive/v1` and the `hive init` marker files in the Session cwd. When the repo
+   is initialised, `autoQueen` is not `false`, and the Session was not explicitly
+   closed, an inactive Session is marked queen with `source: "auto"` (panel display,
+   no prompt required). An already active Session is not rewritten.
+3. **`init` action.** A successful `init` followed by the repo probe marks the
+   Session with `source: "manual"`.
+4. **`queen-on` action / `/queen on`.** Explicit activation; re-reads the role file
    and clears a previous explicit exit.
 
 Deactivation:
 
 - `/queen off` (calling Session only), `queen-off` action, or `agent/disposed`.
-- Exit is idempotent and explicit: the Session is remembered as suppressed, so snapshot
-  auto-activation does not turn it back on. `queen-on` / `/queen on` lifts it.
+- Exit is idempotent and explicit: the Session is remembered as suppressed, so neither
+  prompt nor snapshot auto-activation turns it back on. `queen-on` / `/queen on` lifts it.
 - Process restart forgets both activation and suppression (fail-safe).
 
 Configuration: `autoQueen` on the plugin entry config, default `true`; when `false`
-snapshots never auto-activate and only `init` / `queen-on` / `/queen on` activate.
+neither prompt assembly nor snapshots auto-activate, and only `init` / `queen-on` /
+`/queen on` activate.
 
-Runner registration: every successful activation (auto, `init`, `queen-on` /
-`/queen on`) also registers the Session id with the resident supervisor when one is
-mounted (`ctx.get('hiveSupervisor').setQueenSession(id)`). Registration is in-memory and
-idempotent and is repeated on every snapshot, so a plugin restart restores it; the
-supervisor then parents task workers to that conversation.
+Runner registration: every successful activation (prompt auto, snapshot auto, `init`,
+`queen-on` / `/queen on`) registers the Session id with the resident supervisor when one
+is mounted (`ctx.get('hiveSupervisor').setQueenSession(id)`). Prompt auto-activation runs
+the registration on the first assembly, so the supervisor is ready even when no panel is
+open; registration is in-memory, idempotent and repeated on each activation/snapshot, so a
+plugin restart restores it. The supervisor then parents task workers to that conversation.
 
-Injection: a system-prompt section `hive:queen` (order 520) that renders text only for
-the marked Session and an empty string for every other Session, evaluated on each prompt
-assembly. It does not enter the conversation history.
+Injection: a system-prompt section `hive:queen` (order 520) evaluated on each prompt
+assembly with the Session's `agent`; it auto-activates from the agent's cwd on the first
+assembly (see Activation 1), renders role + invariants for the marked Session and an empty
+string for every other Session. It does not enter the conversation history.
 
 Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file" label
 naming the absolute source path, capped at 24576 characters and marked `[truncated]`

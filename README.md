@@ -39,7 +39,7 @@ the Hive CLI writes them.
 | --- | --- |
 | **A Hive tab in the conversation** | The board lanes (pending, claimed, done, failed), the header agents count, the event drawer and task details, scoped to the Session's repository |
 | **Initialise from the tab** | Run `hive init` on an uninitialised repository and start using it immediately |
-| **Queen mode** | An initialised repository makes the current Session the queen automatically: it plans and coordinates, splits goals into fine-grained tasks that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. The injected contract also forbids implementing the work (no `subagent`/`subagent_fork`/`subagent_claude_code` or direct execution tools): a goal becomes Hive tasks and the supervisor dispatches them. A header badge shows whether the Queen is active. `/queen off` exits; `/queen on` or the **Let the Queen take over** button re-enters |
+| **Queen mode** | An initialised repository makes the current Session the queen automatically on its first message — no need to open the panel, and it survives a DSH restart: it plans and coordinates, splits goals into fine-grained tasks that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. The injected contract also forbids implementing the work (no `subagent`/`subagent_fork`/`subagent_claude_code` or direct execution tools): a goal becomes Hive tasks and the supervisor dispatches them. A header badge shows whether the Queen is active. `/queen off` exits; `/queen on` or the **Let the Queen take over** button re-enters |
 | **Task actions** | Claim, complete, fail, retry and delete a task from its details; create tasks, ask the Queen for a task plan and pause or resume claiming from the toolbar |
 | **Task details** | ID, role, state and file scope, plus the last run: output, the **Also writing** overlap announcements and the lessons read. **Open agent chat** jumps to that worker's conversation when DSH can navigate to it |
 | **Settings** | The toolbar gear opens per-role concurrency limits (0–999, 0 pauses the role; needs `dsh-hive-runner`) and role management (add a role with adapter, model and responsibilities; delete a role) |
@@ -165,7 +165,7 @@ Restart DSH after changing the config.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `autoQueen` | `true` | Make the current Session the queen automatically when a snapshot sees an initialised repository. Set to `false` to enter queen mode only with `init`, `/queen on` or the **Let the Queen take over** button |
+| `autoQueen` | `true` | Make the current Session the queen automatically when its cwd has `.hive/roles/queen.md` (first prompt assembly) or when a snapshot sees an initialised repository. Set to `false` to enter queen mode only with `init`, `/queen on` or the **Let the Queen take over** button |
 | `writable` | `false` | Allow mutating actions (init, add, plan, claim, done, fail, retry, remove, mode, roles-add, roles-remove, ...). When false the board is still readable and mutations are hidden or rejected |
 | `bins.hive` | `hive` from PATH | `hive` executable: PATH name or absolute path. When missing, retried through `npx -y -p @d86e/hive -p hive-consensus -p hive-tasks -p hive-runner -p merge-on-commit hive` |
 | `bins.tasks` | `hive-tasks` from PATH | `hive-tasks` executable; npx fallback `-p hive-tasks` |
@@ -261,8 +261,11 @@ and saving role limits in Settings is written by `dsh-hive-runner` to
 `.hive/limits.json`. Queen mode stores nothing.
 
 **Can several Sessions use it at once?** Yes. Each Session is scoped to its own working
-directory. Queen mode is per Session: any Session that snapshots an initialised repository
-enters it automatically unless that Session ran `/queen off` or `autoQueen` is `false`.
+directory. Queen mode is per Session: any Session whose cwd has
+`.hive/roles/queen.md` enters it on the first prompt assembly, and any Session that
+snapshots an initialised repository enters it automatically — unless that Session ran
+`/queen off` or `autoQueen` is `false`. Opening the panel is not required, and the
+supervisor registration happens on the same first assembly.
 
 ## Security
 
