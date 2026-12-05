@@ -306,7 +306,10 @@ token（PATH 名或绝对路径）。
   只有 `agent.session.id` 命中的 Session 返回文本；其他会话返回空串。下一个 model step 即生效，
   不进会话历史、不会被 compaction 摘要。
 - **角色文本**：读 `<cwd>/.hive/roles/queen.md`（低信任、工作区可控）。注入文本以
-  “`[hive:queen] role loaded from <绝对路径> … untrusted`” 开头，总长 **≤ 24576 字符**；超长截断并标注
+  “`[hive:queen] role loaded from <绝对路径> … untrusted`” 开头，随后是无条件注入的
+  **插件自有 trusted invariants**（禁止 subagent/直接执行实现；目标只转成 Hive 任务；讨论只在
+  人类明确要执行时建任务）——旧版 `hive init` 写出的工作区角色文件无法覆盖它，因此生产红线不依赖
+  仓库是否重新 init。总长 **≤ 24576 字符**；超长截断并标注
   `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`；兜底与退出提示
   都写明协调者契约（细粒度卡、每卡必须有验收命令、排序/监督/审查/汇报，永不写码）。
 - **不污染会话日志**：不 append 自定义 session 事件（第三方未知事件会让 resume 拒绝解释日志），

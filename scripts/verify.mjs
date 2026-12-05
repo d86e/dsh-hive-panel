@@ -944,6 +944,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(text.includes(join(repo, '.hive', 'roles', 'queen.md')), 'the role text must name its source path')
   assert.ok(text.includes('untrusted'), 'the role text must be marked as low-trust workspace text')
   assert.ok(text.length <= 24576, 'the role text must be capped at 24576 characters')
+  assert.ok(text.includes('[hive:queen] trusted invariants'), 'the trusted invariants block must be injected')
+  assert.match(text, /never call subagent/, 'the trusted invariants must forbid subagent implementation')
+  assert.ok(text.indexOf('trusted invariants') < text.indexOf('Exit with /queen off.'), 'invariants come before the exit hint')
   assert.ok(text.includes('Fine-grained cards; every card needs an acceptance command.'), 'the exit hint must carry the coordinator contract')
   assert.ok(text.includes('Exit with /queen off.'), 'the exit hint must name /queen off')
   assert.equal(queenSection.text({ agent: otherAgent }), '', 'queen mode must not leak to another Session')
@@ -968,6 +971,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(fallbackText, /fine-grained cards that each carry an acceptance command/)
   assert.match(fallbackText, /Load the hive-queen skill/)
   assert.ok(fallbackText.length <= 24576)
+  assert.ok(fallbackText.includes('[hive:queen] trusted invariants'), 'the fallback path must keep the trusted invariants')
   ok('init + refs/hive/v1 marks only that Session; /queen off and name=queen-off both clear it; a missing role file uses the coordinator fallback')
 }
 

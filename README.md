@@ -278,7 +278,10 @@ enters it automatically unless that Session ran `/queen off` or `autoQueen` is `
   `false` when you only need to watch.
 - The queen role text comes from `<repo>/.hive/roles/queen.md` and is treated as
   low-trust input: it is labelled as untrusted, has a built-in coordinator fallback and is
-  capped at 24576 characters.
+  capped at 24576 characters. A plugin-owned **trusted invariants** block is always injected
+  above it (never call `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to
+  implement; goals become Hive tasks; discussion creates tasks only when asked to execute), so
+  a stale or custom workspace role file cannot remove the production boundary.
 - If you expose DSH Web beyond your machine, add authentication or a reverse proxy at the
   DSH layer first.
 

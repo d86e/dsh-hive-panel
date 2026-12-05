@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-05
+
+### Fixed
+
+- **The implementation ban is now plugin-owned, not workspace-owned.** Every rendered queen
+  role starts with a trusted `QUEEN_INVARIANTS` block: never call
+  `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to implement; a goal
+  becomes Hive tasks and the supervisor dispatches them; discussion creates tasks only when
+  the human asks to execute. It is injected above the (untrusted) workspace
+  `.hive/roles/queen.md`, so repositories initialised with an older `hive init` — whose role
+  file still says "you plan, and can use any tool" — get the fix without re-initialising.
+- The budget calculation counts the invariants block; the role cap stays 24576 and the
+  truncation marker still applies to the workspace body.
+
 ## [1.0.2] - 2026-12-05
 
 ### Fixed

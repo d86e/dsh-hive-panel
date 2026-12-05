@@ -333,9 +333,13 @@ assembly. It does not enter the conversation history.
 
 Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file" label
 naming the absolute source path, capped at 24576 characters and marked `[truncated]`
-when cut; a built-in fallback is labelled when the file is missing. The fallback and the
-exit hint both carry the coordinator contract (fine-grained tasks, acceptance commands,
-supervise/review/report, `hive-queen` skill) and never grant code-writing.
+when cut; a built-in fallback is labelled when the file is missing. Between the label and the
+workspace body the plugin always injects a **trusted invariants** block (`QUEEN_INVARIANTS`):
+never call `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to implement;
+goals become Hive tasks and the supervisor dispatches them; discussion creates tasks only when
+the human asks to execute. It is plugin-owned and cannot be overridden by the workspace file.
+The fallback and the exit hint both carry the coordinator contract (fine-grained tasks,
+acceptance commands, supervise/review/report, `hive-queen` skill) and never grant code-writing.
 
 ## 9. Security invariants
 
