@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.6] - 2026-12-05
+
+### Changed
+
+- The shared renderer and stylesheet are re-synced from hive-panel 1.0.2: agent details
+  open in a centered dialog with a readable list, the header count prioritises live
+  workers, and the technical detail block is collapsed. The browser bundle is rebuilt.
+
+### Tests
+
+- 41 checks pass, including the synced renderer and the rebuilt client bundle.
+
 ## [1.0.5] - 2026-12-05
 
 ### Fixed
