@@ -18,6 +18,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The budget calculation counts the invariants block; the role cap stays 24576 and the
   truncation marker still applies to the workspace body.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.3` on 2026-12-05.
+
 ## [1.0.2] - 2026-12-05
 
 ### Fixed
