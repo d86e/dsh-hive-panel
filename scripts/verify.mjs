@@ -88,9 +88,11 @@ assert.ok(clientSource.includes('uiWorkspace'), 'the client bundle never resolve
 assert.ok(clientSource.includes('hiveOpenSession'), 'the client bundle never forwards an open-session callback')
 assert.ok(clientSource.includes('drawer.openChat'), 'the inlined renderer lost the Open agent chat copy')
 assert.ok(clientSource.includes('boardError'), 'the inlined renderer lost the board diagnostic rendering')
+assert.ok(clientSource.includes('initialised: true'), 'the client bundle never switches out of the init card on success')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
+ok('the init success path switches the panel to the board immediately')
 
 const React = {
   createElement(type, props, ...children) { return { type, props: props ?? {}, children } },
@@ -512,6 +514,68 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(Object.hasOwn(legacy.lastRun, 'sessionId'), false, 'a legacy record must not gain a sessionId key')
   assert.equal(host.RUNS_DIR, join('.hive', 'runs'))
   ok('each snapshot card carries lastRun read from .hive/runs/<id>.json; worker sessionId/agentName pass through, corrupt/missing/unsafe ids degrade to null')
+}
+
+// ── 6d. initialised accepts the files hive init writes (no ref needed) ─────
+{
+  const markerOnly = join(fixture, 'marker-roles')
+  mkdirSync(join(markerOnly, '.hive'), { recursive: true })
+  writeFileSync(join(markerOnly, '.hive', 'roles.yaml'), 'roles: {}\n')
+  const configOnly = join(fixture, 'marker-config')
+  mkdirSync(join(configOnly, '.hive'), { recursive: true })
+  writeFileSync(join(configOnly, '.hive', 'config.json'), '{}\n')
+  const plain = join(fixture, 'marker-none')
+  mkdirSync(plain, { recursive: true })
+
+  assert.equal(host.isHiveInitialised(markerOnly, ''), true, '.hive/roles.yaml alone must mean initialised')
+  assert.equal(host.isHiveInitialised(configOnly, ''), true, '.hive/config.json alone must mean initialised')
+  assert.equal(host.isHiveInitialised(plain, ''), false, 'no marker and no ref must mean uninitialised')
+  assert.equal(host.isHiveInitialised(plain, 'refs/hive/v1/mode\n'), true, 'a non-empty ref still means initialised')
+  assert.deepEqual(host.HIVE_INIT_MARKERS, ['.hive/roles.yaml', '.hive/config.json'])
+
+  const shim = createCtx({
+    live: new Map([['s-marker', { id: 's-marker', header: { id: 's-marker', cwd: markerOnly } }]]),
+    cwdOf: session => session.header.cwd,
+    shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
+  })
+  host.apply(shim.ctx, {})
+  const outcome = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-marker' } })
+  assert.equal(outcome.status, 200)
+  assert.equal(outcome.body.initialised, true, 'a repo whose only Hive state is .hive/roles.yaml must report initialised')
+  assert.deepEqual(outcome.body.board, [{ agent: 'w1', state: 'claimed', task: 'c1' }], 'initialised marker repos must fan out to the board read')
+  assert.ok(shim.executions.some(execution => execution.command === host.snapshotCliCommands().board))
+  ok('a hive init marker (roles.yaml/config.json) marks the repo initialised before any ref exists')
+}
+
+// ── 6e. a successful init action is initialised immediately ────────────────
+{
+  const instantRepo = join(fixture, 'instant-init')
+  mkdirSync(instantRepo, { recursive: true })
+  const shim = createCtx({
+    live: new Map([['s-instant', { id: 's-instant', header: { id: 's-instant', cwd: instantRepo } }]]),
+    cwdOf: session => session.header.cwd,
+    shell: spec => {
+      if (spec.command.includes("'for-each-ref'")) return { exitCode: 0, stdout: '' }
+      if (spec.command.includes("'init'")) {
+        // hive init writes no refs; only the .hive/ marker files.
+        mkdirSync(join(instantRepo, '.hive'), { recursive: true })
+        writeFileSync(join(instantRepo, '.hive', 'roles.yaml'), 'roles: {}\n')
+        return { exitCode: 0, stdout: 'ok   .hive/roles.yaml (created)\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const before = await call(route, { query: { op: 'snapshot', sessionId: 's-instant' } })
+  assert.equal(before.body.initialised, false)
+  const init = await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-instant' }, body: {} })
+  assert.equal(init.status, 200)
+  assert.equal(init.body.ok, true)
+  const after = await call(route, { query: { op: 'snapshot', sessionId: 's-instant' } })
+  assert.equal(after.body.initialised, true, 'init writes .hive/roles.yaml, so the very next snapshot must already be initialised')
+  assert.equal(after.body.queen.active, true, 'init also marks the Session as queen from the marker check')
+  ok('a successful init action flips the snapshot to initialised immediately (no refs needed)')
 }
 
 // ── 7. cold session + unknown session ───────────────────────────────────────

@@ -183,6 +183,13 @@ interface ConnectionFetchRoute {
   `<cwd>/.hive/limits.json`（0..999 的 `role -> n`），`limit` 为空表示该文件没有条目；
   **effective** 限额（config 兜底、运行时队列）由 hive-runner 的 `/api/hive-runner?op=status` 提供。
   `roles-add` 成功后下一次轮询即可看到新角色，无需额外刷新接口。
+- 快照里的 `initialised` **不再只认 `refs/hive/v1`**：`hive init` 只写 `.hive/` 文件与 git hooks，
+  第一次 board/mode/task 写入才会出现 ref。因此 `initialised` = ref 非空 **或**
+  `<cwd>/.hive/roles.yaml` 存在 **或** `<cwd>/.hive/config.json` 存在（`isHiveInitialised()`）。
+  修这个 bug 前，刚 init 的仓库会一直停在“初始化”卡片，重启面板也一样。
+  `init` 动作成功后下一次 snapshot 即为 `initialised: true`（marker 已落盘）；前端在动作成功时
+  还会先用 `{ ...lastSnapshot, initialised: true }` 立即切到看板态，再 `forceRefresh()` 与宿主对账，
+  不依赖 3 s 轮询。自动女王/init 后激活用同一判定。
 - 事件历史从 `<cwd>/.hive/events.jsonl` 读最近 80 条，倒序返回（沿用原 `hive-panel/src/data.js` 的语义）。
 
 ### 4.3 认证边界
@@ -414,7 +421,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 31 checks passed
+# 37 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -424,7 +431,9 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 只读语义、动作参数校验与 argv 转义、失败信封、无 `ctx.shell` 拒绝挂载、女王激活/隔离/退出/截断，
 以及 snapshot 自动激活、显式关闭后的抑制、`queen-off` 幂等、`autoQueen=false` 与手动 `queen-on`、
 `roles` 快照（角色列表 + 持久限额）、`roles-add`（含 description）的参数校验/argv/仓库 cwd、
-重复角色的 CLI stderr 透传、`roles-remove` 的 argv/非法名/只读 403/CLI 失败透传，以及 `remove` 的卡片 id 校验。
+重复角色的 CLI stderr 透传、`roles-remove` 的 argv/非法名/只读 403/CLI 失败透传，以及 `remove` 的卡片 id 校验；
+另有 `initialised` 只靠 `.hive/roles.yaml`/`.hive/config.json` 即为 true、init 动作后立即 true、
+两者与 ref 都无才为 false，以及 client bundle 的 init 成功即时切面检查。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 
@@ -440,8 +449,9 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
   runner 0.6.4+ 写完 `.hive/runs/<id>.json` 后才会出现按钮。
 - 冷会话只能拿 `header.cwd`；`cd` 后的有效 cwd 在 resume 前不可见。
 - 每次轮询会 spawn 1–5 个 CLI 进程（实测单命令 ~110–124 ms），3 s 间隔足够；多客户端同时打开会叠加。
-- 自动女王只以 `refs/hive/v1` 为准：任何已初始化的仓库在该 Session 第一次快照时即进入女王模式；
-  用户可用 `/queen off`（本进程内抑制）或配置 `autoQueen: false`（全局关闭自动）退出该行为。
+- 自动女王与 `initialised` 共用判定（refs 或 `.hive/` marker）：任何已初始化的仓库在该 Session
+  第一次快照时即进入女王模式；用户可用 `/queen off`（本进程内抑制）或配置 `autoQueen: false`
+  （全局关闭自动）退出该行为。
 - 面板触发的命令**不进会话审计**，也没有 approval；需要硬边界时应把操作建模成 turn 内 tool 调用。
 - `hive`/`hive-tasks` 不在 DSH PATH 时，宿主先按 PATH 名执行，失败后自动用
   `npx -y -p <包> ...` 重试一次；两者都失败才返回带安装提示的非 0 退出码或空数据。显式配置的

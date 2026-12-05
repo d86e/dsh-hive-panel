@@ -98,7 +98,14 @@ has exactly these top-level fields:
 }
 ```
 
-- `initialised` — `refs/hive/v1` exists in the repository (a refs probe), not a guess.
+- `initialised` — the repository is Hive-initialised: either a ref under
+  `refs/hive/v1` exists, **or** one of the files `hive init` writes is present —
+  `.hive/roles.yaml` or `.hive/config.json`. `hive init` itself writes no git refs
+  (the ref appears on the first board/mode/task write), so a refs-only check left a
+  freshly initialised repository stuck on the init card; the marker files are equally
+  authoritative. A successful `init` action therefore shows `initialised: true` on
+  the very next snapshot, and the panel switches to the board immediately instead of
+  waiting for that poll.
 - `mode` — the parsed `refs/hive/v1/mode` document (`{ v, mode, reason, since }`), for
   example `{ "mode": "free" }`; `{ "mode": "free" }` when the ref cannot be read or
   parsed.
@@ -130,10 +137,11 @@ has exactly these top-level fields:
   `limit` is `null` when the file has no entry — effective limits (config fallback,
   runtime counts) are exposed by the hive-runner supervisor status endpoint instead.
   A successful `roles-add` shows up here on the next poll.
-- An uninitialised repository returns the same shape after only the `refs/hive/v1`
-  probe and the events read: `board` is `[]`, `tasks` is `[]`, `stats` is `null`,
-  `boardError` is `null`, and `roles` is `{ list: [], limits: {}, error: null }`;
-  `queen` may still be active there after an explicit activation.
+- An uninitialised repository (no ref and no `.hive/roles.yaml`/`.hive/config.json`)
+  returns the same shape after only the `refs/hive/v1` probe and the events read:
+  `board` is `[]`, `tasks` is `[]`, `stats` is `null`, `boardError` is `null`, and
+  `roles` is `{ list: [], limits: {}, error: null }`; `queen` may still be active
+  there after an explicit activation.
 
 ## 5. Action envelope
 
