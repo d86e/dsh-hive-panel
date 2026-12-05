@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - 51 checks pass, including the synced taller event strip and anchor preservation.
+### Published
+
+- npm: `dsh-hive-panel@1.0.25` on 2026-12-05.
+
 ## [1.0.24] - 2026-12-05
 
 ### Changed
