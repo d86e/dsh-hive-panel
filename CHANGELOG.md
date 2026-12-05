@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- The token telemetry added in 1.0.36 (`queenInjection` / `promptCache` status
+  fields) is removed. The real optimization stays: the queen role is injected in
+  full once, later assemblies use the bounded ≤8K-character summary.
+
 ## [1.0.36] - 2026-12-06
 
 ### Added

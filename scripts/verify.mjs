@@ -1768,20 +1768,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(second.includes('[hive:queen] trusted invariants'), 'the summary keeps the trusted invariants')
   assert.equal(section.text({ agent: agentRef }), second, 'the summary is stable after the first injection')
 
-  // DSH reports provider prompt-cache usage on assistant/message events.
-  const emit = tokenShim.listeners.get('session/event')
-  assert.equal(typeof emit, 'function', 'the host must subscribe to session/event for cache telemetry')
-  emit({ id: 's-token' }, { type: 'assistant/message', data: { usage: { inputTokens: 12000, outputTokens: 300, cacheReadTokens: 9000, cacheWriteTokens: 0 } } })
-  const status = await call(tokenShim.routes.get('/api/status'), { query: { sessionId: 's-token' } })
-  assert.equal(status.status, 200)
-  assert.equal(status.body.queenInjection.mode, 'summary')
-  assert.ok(status.body.queenInjection.chars <= 8192)
-  assert.equal(status.body.queenInjection.injections, 3)
-  assert.ok(status.body.queenInjection.fullChars > 29000)
-  assert.equal(status.body.promptCache.cacheHit, true)
-  assert.equal(status.body.promptCache.cacheReadTokens, 9000)
-  assert.equal(status.body.promptCache.inputTokens, 12000)
-  ok('queen injection is full once then ≤8192-char summaries; /api/status exposes injected chars and the provider prompt-cache hit')
+
+  ok('queen injection is full once then ≤8192-char summaries')
 }
 // ── 11j. /queen off side effects: supervisor, interrupt, stop message ──────
 {

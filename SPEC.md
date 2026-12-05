@@ -62,7 +62,7 @@ Requests:
 | --- | --- |
 | `GET ?op=snapshot&sessionId=<id>` | `200` snapshot object (§4) |
 | `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
-| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, binSource:{ hive:'config'|'path'|'npx', … }, queenInjection, promptCache, cached }` — light top-bar read, no lane/board payload |
+| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, binSource:{ hive:'config'|'path'|'npx', … }, cached }` — light top-bar read, no lane/board payload |
 | `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `200 { items, total, cursor, hasMore, state, search }`; items never carry `lastRun` |
 | `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, nextCursor, hasMore, kind }`; newest-first, incremental, always JSON |
 | `POST /api/action` with `{ op, ids?, before? }` | `200 { at, repo, op, ok, total, okCount, failedCount, results:[{ id, ok, error?, removed? }], backup?, eventWritten }`; per-id failures never abort the rest |
@@ -79,15 +79,8 @@ touch host memory.
 the repository scope line, the workspace role, and the exit hint. The full role
 (workspace body included) is injected once per activation; every later assembly
 uses `formatQueenSummary()`, bounded by `QUEEN_SUMMARY_MAX_CHARS = 8192` (the summary
-is used only when it is actually shorter than the full role). `/api/status` exposes
-`queenInjection = { mode, chars, tokensApprox, injections, fullChars, summaryChars,
-totalChars, at }` for the last injection and `promptCache =
-{ inputTokens, cacheReadTokens, cacheWriteTokens, cacheHit, at }` from the latest
-`assistant/message` usage (DSH providers report provider-side prompt-cache reads;
-the plugin only reads the telemetry, it does not drive the cache). The stable
-invariants/scope/summary prefix is what makes later steps cacheable. Anomaly
-delivery is a short trigger (≤100 chars, e.g. 「有新告警，调用 hive_anomalies 查看」)
-and details are pulled on demand.
+is used only when it is actually shorter than the full role). `/queen on` re-arms
+the full injection.
 **Repository binding.** Every request is bound to the `sessionId` it names: the host
 resolves that Session's cwd and never accepts a path from the client. A `repo`, `repoPath`
 or `cwd` query/body parameter is allowed only when it resolves to the same repository root
