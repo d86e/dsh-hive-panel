@@ -62,9 +62,10 @@ Requests:
 | --- | --- |
 | `GET ?op=snapshot&sessionId=<id>` | `200` snapshot object (§4) |
 | `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
-| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, cached }` — light top-bar read, no lane/board payload |
+| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, cached }` — light top-bar read, no lane/board payload |
 | `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `200 { items, total, cursor, hasMore, state, search }`; items never carry `lastRun` |
 | `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, hasMore, kind }`; newest-first, incremental |
+| `POST /api/action` with `{ op, ids?, before? }` | `200 { at, repo, op, ok, total, okCount, failedCount, results:[{ id, ok, error?, removed? }], backup?, eventWritten }`; per-id failures never abort the rest |
 | `POST ?op=action&name=<action>&sessionId=<id>` with a JSON body | `200` action envelope (§5) |
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 | wrong method | `405` |
@@ -89,8 +90,24 @@ served without running the Hive CLI, and `/api/status` + `/api/tasks` share one
 `hive-tasks list --json` result (one refs probe too, not one per route). `/api/events`
 keeps a byte-offset tail cache: the file is parsed once, then only bytes appended since
 the previous read are parsed; a half-written trailing line is retried on the next read.
-Task list payloads (snapshot `tasks`/`lanePages` and `/api/tasks`) never carry `lastRun`;
-the drawer reads it from the id-only `GET ?op=task&id=<id>` detail envelope.
+The first `/api/status` never waits for a CLI: marker files answer `initialised`
+synchronously, `counts.tasks` is `{ total:null, warming:true }`, and the shared task-list
+warmup is a macrotask after the response (the next poll sees real counts). Contract refresh
+is likewise deferred to a macrotask, so a queen activation on the first status/snapshot
+request cannot pay the first-CLI spawn. Task list payloads (snapshot `tasks`/`lanePages` and
+`/api/tasks`) never carry `lastRun`; the drawer reads it from the id-only
+`GET ?op=task&id=<id>` detail envelope.
+**Batch mutations.** `POST /api/action` (writable mounts only) accepts three ops:
+`tasks-rm` runs `hive tasks rm <id>` once per id; `events-delete` removes events by the
+`ts + kind + actor + task` identity (ids are `{ts,kind,actor,task}` objects or their JSON
+array string), rewrites `.hive/events.jsonl` atomically via a temp file + rename and keeps
+the previous file as `.hive/events.jsonl.bak`; `events-prune` runs
+`hive-consensus events prune --before <ISO date-time>`. Results are per id
+(`{ id, ok, error?, removed? }`), a failure is reported without skipping the remaining ids,
+and every batch appends one `panel_batch` audit event. `tasks-move` is intentionally not
+implemented. The route is bound to the Session cwd like every other read: `repo`/`repoPath`/
+`cwd` parameters naming another repository are rejected with `hive/foreign-repo` before any
+CLI runs, and a read-only mount returns `403 hive/read-only`.
 ## 4. Snapshot
 
 The snapshot is assembled from fixed CLI reads and file reads in the Session cwd and always

@@ -206,6 +206,13 @@ DSH host process
   git: refs/hive/v1/**  +  .hive/        (the only state)
 ```
 
+Batch writes are one host route: `POST /api/action` accepts `{ op, ids }` for `tasks-rm`
+and `events-delete`, or `{ op: 'events-prune', before }`. Each id is executed separately and
+reported as `{ id, ok, error? }`; partial failures never stop the rest, and every batch
+appends a `panel_batch` audit event. `events-delete` rewrites events.jsonl atomically with a
+`.bak` backup; `events-prune` calls `hive-consensus events prune`. `tasks-move` is not
+implemented; read-only mounts reject batches.
+
 Reads are split and cheap: `/api/status` paints the top bar (counts + supervisor summary,
 no lane rows) in well under 200ms, while `/api/tasks` and `/api/events` page independently.
 Identical parameters hit a 2-second host-memory cache, `/api/status` and `/api/tasks` share

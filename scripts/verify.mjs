@@ -28,7 +28,7 @@
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -576,6 +576,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   mkdirSync(join(perfRepo, '.hive', 'roles'), { recursive: true })
   mkdirSync(join(perfRepo, '.hive', 'runs'), { recursive: true })
   writeFileSync(join(perfRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
+  writeFileSync(join(perfRepo, '.hive', 'roles.yaml'), 'roles: []\n')
   writeFileSync(join(perfRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
   const perfEvents = [
     '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}',
@@ -617,21 +618,32 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 
   // /api/status is the light first paint: counts only, under 200ms even with
   // a 40ms fake CLI, and a second identical call is served from the 2s cache.
+  const commandsAfterStatusBase = perfCommands.length
   const startedStatus = Date.now()
   const firstStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
   const statusMs = Date.now() - startedStatus
   assert.equal(firstStatus.status, 200)
   assert.ok(statusMs < 200, 'status must stay under 200ms, took ' + String(statusMs) + 'ms')
-  assert.equal(firstStatus.body.counts.tasks.total, 1)
+  assert.equal(firstStatus.body.counts.tasks.total, null, 'the first status must not wait for the tasks CLI')
+  assert.equal(firstStatus.body.counts.tasks.warming, true)
   assert.equal(firstStatus.body.counts.events.total, 2)
   assert.equal(firstStatus.body.supervisor.available, false)
   assert.equal(firstStatus.body.cached, false)
+  let settledStatus = firstStatus
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    settledStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
+    if (settledStatus.body.counts.tasks.warming === false) break
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+  assert.equal(settledStatus.body.counts.tasks.warming, false, 'the background warmup must fill the counts')
+  assert.equal(settledStatus.body.counts.tasks.total, 1)
   assert.equal(Object.hasOwn(firstStatus.body, 'tasks'), false, 'status must not carry lane rows')
   assert.equal(Object.hasOwn(firstStatus.body, 'events'), false, 'status must not carry event rows')
+  assert.equal(perfCommands.length > commandsAfterStatusBase, true, 'the warmup runs the tasks CLI in the background')
   const commandsAfterStatus = perfCommands.length
-  const secondStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
-  assert.equal(secondStatus.body.cached, true, 'the second status call must hit the cache')
-  assert.equal(secondStatus.body.at, firstStatus.body.at)
+  const cachedStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
+  assert.equal(cachedStatus.body.cached, true, 'a settled status must be served from the 2s cache')
+  assert.equal(cachedStatus.body.at, settledStatus.body.at)
   assert.equal(perfCommands.length, commandsAfterStatus, 'a status cache hit must not run another CLI')
 
   // The task page reuses the same hive-tasks list result: no second CLI read.
@@ -695,6 +707,117 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(pageThree.body.total, 4, 'the incremental reader must keep cached rows and parse only appended bytes')
   assert.equal(pageThree.body.items[0].kind, 'task_done', 'the newest event leads the page')
   ok('event pages reuse a byte-offset tail cache: only appended bytes are parsed and earlier cached rows survive')
+}
+// ── 6f. batch mutations (/api/action) ──────────────────────────────────────
+{
+  const batchRepo = join(fixture, 'batch-repo')
+  mkdirSync(join(batchRepo, '.hive', 'roles'), { recursive: true })
+  writeFileSync(join(batchRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
+  writeFileSync(join(batchRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  const batchEvents = [
+    { ts: '2026-01-01T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c1' },
+    { ts: '2026-01-02T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c1' },
+    { ts: '2026-01-03T00:00:00.000Z', kind: 'task_add', actor: 'w2', task: 'c2' },
+  ]
+  writeFileSync(join(batchRepo, '.hive', 'events.jsonl'), batchEvents.map(event => JSON.stringify(event)).join('\n') + '\n')
+  const batchCommands = []
+  const batchShim = createCtx({
+    live: new Map([['s-batch', { id: 's-batch', header: { id: 's-batch', cwd: batchRepo } }]]),
+    cwdOf: () => batchRepo,
+    shell: spec => {
+      batchCommands.push(spec.command)
+      const command = spec.command
+      if (command.includes("'tasks'") && command.includes("'rm'")) {
+        if (command.includes("'c2'")) return { exitCode: 1, stderr: 'card c2 is claimed\n' }
+        return { exitCode: 0, stdout: 'removed\n' }
+      }
+      if (command.includes("'hive-consensus'") && command.includes("'prune'")) return { exitCode: 0, stdout: 'pruned\n' }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(batchShim.ctx, { writable: true })
+  const batchRoute = batchShim.routes.get('/api/action')
+  assert.ok(batchRoute, 'apply() did not claim /api/action')
+  assert.deepEqual(batchRoute.methods, ['POST'])
+  assert.equal(batchRoute.requestBody, 'buffered')
+  const postBatch = (body, query = {}) => call(batchRoute, { method: 'POST', query: { sessionId: 's-batch', ...query }, body })
+
+  // tasks-rm: every id is attempted, one failure is reported per id and the
+  // remaining ids still run. The batch writes one panel_batch audit event.
+  const removed = await postBatch({ op: 'tasks-rm', ids: ['c1', 'c2', 'c3'] })
+  assert.equal(removed.status, 200)
+  assert.equal(removed.body.ok, false)
+  assert.equal(removed.body.op, 'tasks-rm')
+  assert.equal(removed.body.total, 3)
+  assert.equal(removed.body.okCount, 2)
+  assert.equal(removed.body.failedCount, 1)
+  assert.deepEqual(removed.body.results.map(r => r.ok), [true, false, true])
+  assert.match(removed.body.results[1].error, /c2 is claimed/)
+  assert.equal(removed.body.eventWritten, true)
+  const rmCommands = batchCommands.filter(command => command.includes("'rm'"))
+  assert.equal(rmCommands.length, 3, 'each id must run its own CLI call')
+  const batchLog = host.readEventsPage(batchRepo, { cursor: 0, limit: 20 }).items
+  const audit = batchLog.find(event => event.kind === 'panel_batch')
+  assert.ok(audit, 'a batch must append a panel_batch audit event')
+  assert.equal(audit.op, 'tasks-rm')
+  assert.equal(audit.failed, 1)
+
+  // tasks-move was removed from the allowlist.
+  const move = await postBatch({ op: 'tasks-move', ids: ['c1'], role: 'tester' })
+  assert.equal(move.status, 400)
+  assert.equal(move.body.error.code, 'hive/unknown-batch-op')
+
+  // events-delete: delete by ts+kind+actor+task; unmatched ids are per-id errors,
+  // the file is atomically rewritten and the original is kept as .bak.
+  const del = await postBatch({
+    op: 'events-delete',
+    ids: [
+      { ts: batchEvents[0].ts, kind: batchEvents[0].kind, actor: batchEvents[0].actor, task: batchEvents[0].task },
+      JSON.stringify([batchEvents[2].ts, batchEvents[2].kind, batchEvents[2].actor, batchEvents[2].task]),
+      { ts: '2026-01-09T00:00:00.000Z', kind: 'task_add', actor: 'w9', task: 'c9' },
+    ],
+  })
+  assert.equal(del.status, 200)
+  assert.equal(del.body.ok, false)
+  assert.deepEqual(del.body.results.map(r => r.ok), [true, true, false])
+  assert.match(del.body.results[2].error, /not found/)
+  assert.equal(del.body.backup, join('.hive', 'events.jsonl.bak'))
+  assert.ok(existsSync(join(batchRepo, '.hive', 'events.jsonl.bak')), 'events-delete must keep a backup')
+  const remaining = host.readEventsPage(batchRepo, { cursor: 0, limit: 50 }).items
+  assert.equal(remaining.some(event => event.kind === 'task_add' && event.task === 'c1'), false, 'deleted event must be gone')
+  assert.equal(remaining.some(event => event.kind === 'task_add' && event.task === 'c2'), false, 'the JSON-array key form must delete')
+  assert.equal(remaining.some(event => event.kind === 'task_done' && event.task === 'c1'), true, 'unmatched events must survive')
+  assert.equal(remaining.filter(event => event.kind === 'panel_batch').length, 2, 'each batch must append its panel_batch audit event')
+  assert.equal(readdirSync(join(batchRepo, '.hive')).some(name => name.includes('.tmp-')), false, 'the rewrite must not leave temp files')
+
+  // events-prune calls hive-consensus events prune with a validated --before.
+  const pruned = await postBatch({ op: 'events-prune', before: '2026-01-01T00:00:00.000Z' })
+  assert.equal(pruned.status, 200)
+  assert.equal(pruned.body.ok, true)
+  assert.equal(pruned.body.results[0].ok, true)
+  assert.ok(batchCommands.some(command => command.includes("'hive-consensus'") && command.includes("'events'") && command.includes("'prune'") && command.includes("'2026-01-01T00:00:00.000Z'")), 'events-prune must call hive-consensus events prune --before')
+  const invalidBefore = await postBatch({ op: 'events-prune', before: 'not-a-date' })
+  assert.equal(invalidBefore.status, 400)
+  assert.equal(invalidBefore.body.error.code, 'hive/invalid-argument')
+
+  // Cross-repository body/query parameters are rejected before any CLI runs.
+  const beforeCommands = batchCommands.length
+  const foreignBody = await postBatch({ op: 'tasks-rm', ids: ['c1'], repo: other })
+  assert.equal(foreignBody.status, 400)
+  assert.equal(foreignBody.body.error.code, 'hive/foreign-repo')
+  const foreignQuery = await call(batchRoute, { method: 'POST', query: { sessionId: 's-batch', repo: other }, body: { op: 'events-prune', before: '2026-01-01T00:00:00.000Z' } })
+  assert.equal(foreignQuery.status, 400)
+  assert.equal(foreignQuery.body.error.code, 'hive/foreign-repo')
+  assert.equal(batchCommands.length, beforeCommands, 'a rejected cross-repo batch must not spawn')
+
+  // Read-only mounts refuse batch mutations with a readable code.
+  const readOnlyShim = createCtx({ live: new Map([['s-batch', { id: 's-batch', header: { id: 's-batch', cwd: batchRepo } }]]), cwdOf: () => batchRepo })
+  host.apply(readOnlyShim.ctx, {})
+  const readOnly = await call(readOnlyShim.routes.get('/api/action'), { method: 'POST', query: { sessionId: 's-batch' }, body: { op: 'tasks-rm', ids: ['c1'] } })
+  assert.equal(readOnly.status, 403)
+  assert.equal(readOnly.body.error.code, 'hive/read-only')
+  ok('/api/action batch runs tasks-rm ids one by one, reports per-id ok/error, continues after failures, writes a panel_batch audit event')
+  ok('events-delete matches ts+kind+actor+task keys, atomically rewrites with a .bak backup; events-prune calls hive-consensus; cross-repo and read-only batches are refused before spawn')
 }
 // ── 6d. initialised accepts the files hive init writes (no ref needed) ─────
 {
