@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.33] - 2026-12-06
+
+### Changed
+
+- Renderer re-synced from hive-panel 1.0.25: event paging keeps rows on failure with
+  a bottom retry and a normalised cursor, batch delete skips claimed tasks, and the
+  agent chip shows only the supervisor worker count. Browser bundle rebuilt.
+
+### Tests
+
+- 58 checks pass, including the synced paging retry and batch guard.
 ## [1.0.32] - 2026-12-06
 
 ### Added
