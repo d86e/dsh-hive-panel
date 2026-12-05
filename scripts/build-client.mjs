@@ -52,6 +52,7 @@ const moduleCode = [
   "          actionsUrl: HIVE_API_PREFIX + '?op=action&name={name}' + suffix,",
   "          tasksUrl: HIVE_API_PREFIX + '?op=tasks' + suffix,",
   "          taskUrl: HIVE_API_PREFIX + '?op=task&id={id}' + suffix,",
+  "          eventsUrl: HIVE_API_PREFIX + '?op=events' + suffix,",
   "          onError: function (error) { console.warn('[hive-panel]', error) },",
   "          t: params.hiveTranslate,",
   "          subscribeLocale: params.hiveLocaleSubscribe,",

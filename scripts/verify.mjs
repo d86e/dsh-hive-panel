@@ -396,7 +396,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'boardError', 'tasks', 'stats', 'events', 'writable', 'queen', 'roles']) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
-  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'eventKinds', 'eventTotal', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
   assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
   assert.deepEqual(outcome.body.roles, {
     list: [
