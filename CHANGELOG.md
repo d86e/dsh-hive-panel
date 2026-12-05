@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.15] - 2026-12-05
+
+### Reverted
+
+- Renderer re-synced from hive-panel 1.0.9: the 1.0.14 task-row prefix stripping is
+  reverted, so task titles render exactly as stored again. Browser bundle rebuilt.
+
+### Tests
+
+- 48 checks pass.
+
 ## [1.0.14] - 2026-12-05
 
 ### Fixed
