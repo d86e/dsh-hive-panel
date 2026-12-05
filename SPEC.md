@@ -379,12 +379,14 @@ command-executing tool; tasks and state use only `hive_*` tools; `claim`/`done`/
 worker actions the queen must not call; implementation is delegated to the supervisor. The
 tool-boundary sentence is injected in English and Chinese, so a repository initialised by an
 older `hive init` (whose role file predates this contract) gets it without re-running init.
-Two more invariants ride the same block: **scope** (act only on this repository's summaries,
-tasks, anomalies and worker Sessions; ignore every other repository) and **tool calling under
+Three more invariants ride the same block: **scope** (act only on this repository's summaries,
+tasks, anomalies and worker Sessions; ignore every other repository), **tool calling under
 the PTC preset** (the Hive tools may not be exposed directly — call them inside `run_code`
 as `await tools.hive_*`, e.g. `await tools.hive_tasks({ action: "list" })`; not seeing a
-directly exposed tool does not mean the tool is missing). Both are injected in English and
-Chinese as well.
+directly exposed tool does not mean the tool is missing) and **task naming** (a title states
+only the outcome itself, at most 40 characters, with no repository/stage prefix and no
+numbering because the id carries it — the counterexample `ai/A5：…` is injected verbatim).
+All are injected in English and Chinese.
 
 A per-Session **repository scope line** follows the static invariants and names the absolute
 root: "you may only operate on the repository rooted at `<cwd>`; reject and ignore every

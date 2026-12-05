@@ -342,7 +342,8 @@ token（PATH 名或绝对路径）。
   worker 动作女王不得调用，实现交给 supervisor；**仓库范围**（只处理自己仓库的摘要/任务/异常/worker 会话，
   其他仓库一律忽略）与 **PTC 工具调用方式**（Hive 工具可能不直接暴露，在 `run_code` 里用
   `await tools.hive_*` 调用，例如 `await tools.hive_tasks({ action: "list" })`；看不到直接工具≠工具不存在），
-  中英各一句；这样老仓库不重跑 init 也能拿到该边界。每次注入还会在 invariants 后追加**动态仓库范围行**
+  中英各一句；**任务命名**（标题只写结果本身、≤40 字符、不带仓库/阶段前缀与编号——编号由 id 承载，
+  反例 `ai/A5：…`）中英各一句；这样老仓库不重跑 init 也能拿到该边界。每次注入还会在 invariants 后追加**动态仓库范围行**
   `formatRepoScope(cwd)`，写明“你只能操作根目录为 "<绝对 cwd>" 的这一个仓库”，不同仓库会话拿到不同文本。
   总长 **≤ 32768 字符**；超长截断并标注
   `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`；兜底与退出提示
@@ -459,7 +460,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 48 checks passed
+# 49 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -481,7 +482,8 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
 跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
 被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
-`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由。
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；invariants 的任务命名规则断言
+（result-only、40 字符上限、无仓库/阶段前缀与编号、`ai/A5` 反例）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 

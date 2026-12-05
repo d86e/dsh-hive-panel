@@ -1290,6 +1290,15 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(queenModule.QUEEN_INVARIANTS.includes('await tools.hive_'), 'QUEEN_INVARIANTS must show the await tools.hive_* call style')
   assert.ok(text.includes('await tools.hive_'), 'the injected text must show await tools.hive_* under the PTC preset')
   assert.ok(text.includes('工具调用'), 'the injected invariants must carry the Chinese run_code guidance')
+  // Task naming: result-only titles, <=40 chars, no repo/stage prefix or numbering.
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('Task naming'), 'QUEEN_INVARIANTS must define the task-title rule')
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('at most 40 characters'), 'QUEEN_INVARIANTS must cap task titles at 40 characters')
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('no repository or stage prefix'), 'QUEEN_INVARIANTS must forbid repo/stage prefixes')
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('the id carries the number'), 'QUEEN_INVARIANTS must say the id carries the number')
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('ai/A5'), 'QUEEN_INVARIANTS must carry the ai/A5 counterexample')
+  assert.ok(text.includes('ai/A5'), 'the injected text must carry the ai/A5 counterexample')
+  assert.ok(text.includes('任务命名'), 'the injected invariants must carry the Chinese task-naming line')
+  assert.ok(text.includes('≤40 字符'), 'the injected Chinese task-naming line must cap titles at 40 characters')
   assert.ok(text.indexOf('trusted invariants') < text.indexOf('Exit with /queen off.'), 'invariants come before the exit hint')
   assert.ok(text.includes('Fine-grained cards; every card needs an acceptance command.'), 'the exit hint must carry the coordinator contract')
   assert.ok(text.includes('Exit with /queen off.'), 'the exit hint must name /queen off')
@@ -1318,6 +1327,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(fallbackText.includes('[hive:queen] trusted invariants'), 'the fallback path must keep the trusted invariants')
   ok('the trusted invariants ban file/command tools (write/edit/apply_patch/bash/cua, claim) and route state through hive_* tools')
   ok('the trusted invariants scope the queen to its own repository and explain the run_code -> await tools.hive_* call style')
+  ok('the trusted invariants define result-only task titles (<=40 chars, no repo/stage prefix or numbering; ai/A5 counterexample)')
   ok('init + refs/hive/v1 marks only that Session; /queen off and name=queen-off both clear it; a missing role file uses the coordinator fallback')
 }
 
