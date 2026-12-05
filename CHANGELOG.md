@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.21] - 2026-12-05
+
+### Changed
+
+- Renderer and stylesheet re-synced from hive-panel 1.0.15: lanes render on the real
+  viewport, the events strip keeps no collapse (paged, infinite scroll, 5000-event cap,
+  kind filter), wheel scrolling chains at lane edges and the task dialog is a single
+  instance. Browser bundle rebuilt.
+- The trusted `QUEEN_INVARIANTS` define the task-title rule: a title states the result in
+  at most 40 characters, with no repository/stage/number prefix.
+
+### Tests
+
+- 49 checks pass, including the synced first-frame lanes/events paging and the title rule
+  in the invariants.
+
 ## [1.0.20] - 2026-12-05
 
 ### Changed
