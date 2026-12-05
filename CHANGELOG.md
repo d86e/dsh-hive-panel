@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.22] - 2026-12-05
+
+### Added
+
+- Per-repository contract refresh: on a queen activation the plugin compares the
+  checkout's .hive/contract.json with the built-in CONTRACT_VERSION and only when it is
+  missing or older runs one hive init --force for that repository and writes the
+  marker. A failure never blocks the activation; the outcome is exposed in the
+  snapshot's contract status (no new UI).
+
+### Reverted
+
+- Removed the manual "reinitialise" entry from the board header (a repository is
+  initialised once; the button only invited accidental re-runs).
+
+### Tests
+
+- 51 checks pass, including contract comparison/refresh paths and the reinitialise
+  entry removal.
 ## [1.0.21] - 2026-12-05
 
 ### Changed
