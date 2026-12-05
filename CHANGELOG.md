@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-05
+
+### Fixed
+
+- **Queen mode no longer depends on the panel being opened.** The `hive:queen`
+  system-prompt section is rendered on the first prompt assembly for any Session whose
+  working directory is an initialised Hive repository: it resolves the Session cwd,
+  registers the queen Session id with the resident `dsh-hive-runner` supervisor and
+  injects the trusted invariants + workspace role there. Subagent Sessions (workers) are
+  excluded, an earlier `/queen off` keeps the Session suppressed, and the panel only
+  mirrors the state instead of owning it.
+- The injected text still reads `<cwd>/.hive/roles/queen.md` as untrusted workspace
+  input below the plugin-owned invariants; the 24576-character role cap and the fallback
+  role are unchanged.
+
+### Tests
+
+- 39 checks cover cwd-based auto-injection with the panel never opened, supervisor
+  registration, subagent exclusion, `/queen off` suppression and the unchanged
+  invariants / role cap paths.
+
 ## [1.0.3] - 2026-12-05
 
 ### Fixed
