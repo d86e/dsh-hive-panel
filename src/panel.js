@@ -2187,6 +2187,9 @@ dialog.hive-dialog .hive-dialog-body { flex: 1 1 auto; min-height: 0; overflow: 
 .hive-events-page-error { display: flex; align-items: center; gap: 6px; padding: 6px 2px; color: var(--hive-danger); font-size: 10px; }
 .hive-events-page-error-reason { color: var(--hive-fg-faint); }
 .hive-events-page-retry { padding: 1px 6px; font-size: 10px; }
+.hive-supervisor-inline-toggle { height: auto; min-height: 0; padding: 0 2px; border: 0; background: transparent; color: var(--hive-fg-soft); font-size: 12px; line-height: 1; }
+.hive-supervisor-inline-toggle:hover { background: transparent; color: var(--hive-fg); }
+.hive-supervisor-inline-toggle.is-hidden { display: none; }
 `;
 
 const LANE_LABEL_KEYS = Object.freeze({
@@ -2409,18 +2412,12 @@ export const messages = Object.freeze({
     "supervisor.tooltipError": "Last error: {error}",
     "supervisor.scopeBlockedTitle": "Cross-repository call blocked",
     "supervisor.scopeBlocked": "{tool} asked for repository {repo}, but this Session only controls {cwd}. The call was rejected.",
-    "supervisor.resume": "resume",
-    "supervisor.resumeAria": "Resume the supervisor for {repo}",
-    "supervisor.resumeFailed": "Could not resume the supervisor",
     "supervisor.pause": "pause",
+    "supervisor.resume": "resume",
     "supervisor.pauseAria": "Pause the supervisor for {repo}",
+    "supervisor.resumeAria": "Resume the supervisor for {repo}",
     "supervisor.pauseFailed": "Could not pause the supervisor",
-    "queen.exited": "Queen mode is off — this Session is back to normal coding mode.",
-    "queen.exitInterrupted": "The current turn was interrupted.",
-    "queen.exitInterruptFailed": "Interrupting the current turn failed.",
-    "queen.exitInterruptUnsupported": "The host cannot interrupt the current turn; stop it manually.",
-    "queen.exitMessageDelivered": "A stop message was delivered to the Session.",
-    "queen.exitMessageFailed": "The stop message was not delivered.",
+    "supervisor.resumeFailed": "Could not resume the supervisor",
     "limits.open": "Settings",
     "limits.openAria": "Open agent concurrency settings",
     "limits.title": "Agent concurrency",
@@ -2796,18 +2793,12 @@ export const messages = Object.freeze({
     "supervisor.tooltipError": "最近错误：{error}",
     "supervisor.scopeBlockedTitle": "跨仓库调用被拒绝",
     "supervisor.scopeBlocked": "{tool} 发起跨仓库请求：仓库 {repo}，但本会话只允许操作 {cwd}；该调用已被拒绝。",
-    "supervisor.resume": "恢复",
-    "supervisor.resumeAria": "恢复 {repo} 的 supervisor",
-    "supervisor.resumeFailed": "恢复 supervisor 失败",
     "supervisor.pause": "暂停",
+    "supervisor.resume": "恢复",
     "supervisor.pauseAria": "暂停 {repo} 的 supervisor",
+    "supervisor.resumeAria": "恢复 {repo} 的 supervisor",
     "supervisor.pauseFailed": "暂停 supervisor 失败",
-    "queen.exited": "女王模式已关闭，本会话恢复普通编码模式。",
-    "queen.exitInterrupted": "已中断当前回合。",
-    "queen.exitInterruptFailed": "中断当前回合失败。",
-    "queen.exitInterruptUnsupported": "宿主不支持中断当前回合，请手动停止。",
-    "queen.exitMessageDelivered": "已向本会话投递停止消息。",
-    "queen.exitMessageFailed": "未能向本会话投递停止消息。",
+    "supervisor.resumeFailed": "恢复 supervisor 失败",
     "limits.open": "设置",
     "limits.openAria": "打开智能体并发上限设置",
     "limits.title": "智能体的并发上限",
@@ -3361,14 +3352,6 @@ export function renderModel(snapshot) {
               ? rawQueen.source
               : null,
           repo: typeof rawQueen.repo === "string" ? rawQueen.repo : "",
-          exit: isRecord(rawQueen.exit)
-            ? {
-              interrupted: rawQueen.exit.interrupted === true,
-              interruptSupported: rawQueen.exit.interruptSupported === true,
-              messageDelivered: rawQueen.exit.messageDelivered === true,
-              supervisorCleared: Boolean(isRecord(rawQueen.exit.supervisor) && rawQueen.exit.supervisor.cleared === true),
-            }
-            : null,
         };
   const rawRoles = isRecord(source.roles) ? source.roles : null;
   const rolesLimits = {};
@@ -4304,16 +4287,16 @@ export function mount(root, options = {}) {
   const supervisorInlineLabel = element(doc, "span", "hive-supervisor-inline-label", translate("supervisor.label"));
   const supervisorInlineSep = element(doc, "span", "hive-supervisor-inline-sep", "·");
   const supervisorInlineState = element(doc, "span", "hive-supervisor-inline-state", "");
-  // Exactly one supervisor toggle button. The renderer owns its label and
-  // action (pause when running, resume when paused); the host never emits
-  // button definitions, so the renderer can never show two toggles at once.
-  const supervisorInlineToggle = element(doc, "button", "hive-btn hive-supervisor-inline-resume is-hidden", translate("supervisor.pause"));
+  const supervisorInlineToggle = element(doc, "button", "hive-btn hive-supervisor-inline-toggle is-hidden", "");
   setAttr(supervisorInlineToggle, "type", "button");
+  setAttr(supervisorInlineToggle, "data-next-action", "pause");
   supervisorInlineToggle.addEventListener("click", () => {
     if (!supervisorInlineRow) return;
-    const paused = supervisorInlineRow.paused === true || supervisorInlineRow.state === "paused";
-    if (paused) void resumeSupervisor(supervisorInlineRow, supervisorInlineToggle);
-    else void pauseSupervisor(supervisorInlineRow, supervisorInlineToggle);
+    if (supervisorInlineToggle.getAttribute("data-next-action") === "resume") {
+      void resumeSupervisor(supervisorInlineRow, supervisorInlineToggle);
+    } else {
+      void pauseSupervisor(supervisorInlineRow, supervisorInlineToggle);
+    }
   });
   supervisorInline.appendChild(supervisorInlineLabel);
   supervisorInline.appendChild(supervisorInlineSep);
@@ -7313,7 +7296,8 @@ function renderMarkdownInto(doc, host, source) {
     supervisorInline.className = "hive-supervisor-inline is-hidden";
     supervisorInlineState.className = "hive-supervisor-inline-state";
     supervisorInlineState.textContent = "";
-    supervisorInlineToggle.className = "hive-btn hive-supervisor-inline-resume is-hidden";
+    supervisorInlineToggle.className = "hive-btn hive-supervisor-inline-toggle is-hidden";
+    setAttr(supervisorInlineToggle, "data-next-action", "pause");
     supervisorInlineLabel.textContent = translate("supervisor.label");
     supervisorInlineSep.textContent = "·";
     if (!lastModel) return;
@@ -7365,12 +7349,12 @@ function renderMarkdownInto(doc, host, source) {
 
     if (row) {
       const nextAction = paused ? "resume" : "pause";
-      const aria = translate(paused ? "supervisor.resumeAria" : "supervisor.pauseAria").replace("{repo}", row.repo);
+      supervisorInlineToggle.className = "hive-btn hive-supervisor-inline-toggle";
       supervisorInlineToggle.textContent = translate(paused ? "supervisor.resume" : "supervisor.pause");
-      supervisorInlineToggle.className = "hive-btn hive-supervisor-inline-resume";
+      setAttr(supervisorInlineToggle, "data-next-action", nextAction);
+      const aria = translate(paused ? "supervisor.resumeAria" : "supervisor.pauseAria").replace("{repo}", row.repo);
       setAttr(supervisorInlineToggle, "title", aria);
       setAttr(supervisorInlineToggle, "aria-label", aria);
-      setAttr(supervisorInlineToggle, "data-next-action", nextAction);
     }
   }
   function setSupervisorData(rows) {
@@ -7452,14 +7436,14 @@ function renderMarkdownInto(doc, host, source) {
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ repo: row.repo }),
       });
-      if (!response || response.ok === false) throw new Error("supervisor pause failed with status " + (response ? response.status : "none"));
+      if (!response || response.ok === false) throw new Error("supervisor pause failed");
       let payload = null;
       try {
         payload = await response.json();
       } catch {
         payload = null;
       }
-      if (payload && payload.ok === false) throw new Error(asString(payload.error && payload.error.message) || "supervisor pause failed");
+      if (payload && payload.ok === false) throw new Error("supervisor pause failed");
       await refreshSupervisor(true);
     } catch (error) {
       if (button) button.disabled = false;
@@ -7468,6 +7452,7 @@ function renderMarkdownInto(doc, host, source) {
       }
     }
   }
+
   async function resumeSupervisor(row, button) {
     if (destroyed || !fetchImpl) return;
     if (button) button.disabled = true;
@@ -9342,18 +9327,7 @@ function renderMarkdownInto(doc, host, source) {
     hideEventSkeleton();
     const model = renderModel(lastSnapshot);
     if (lastModel && lastModel.repo !== model.repo) resetRepoState();
-    const queenWasActive = Boolean(lastModel && lastModel.queen && lastModel.queen.active);
     lastModel = model;
-    if (queenWasActive && !(model.queen && model.queen.active)) {
-      const exit = model.queen && model.queen.exit ? model.queen.exit : null;
-      const detail = exit === null
-        ? translate("queen.exited")
-        : [translate("queen.exited"),
-          exit.interrupted ? translate("queen.exitInterrupted") : (exit.interruptSupported ? translate("queen.exitInterruptFailed") : translate("queen.exitInterruptUnsupported")),
-          exit.messageDelivered ? translate("queen.exitMessageDelivered") : translate("queen.exitMessageFailed")
-        ].join(" ");
-      showToast("success", translate("queen.exited"), detail);
-    }
     // Hide the skeleton before measuring lane heights so the first data frame
     // already has the final viewport and renders once, in the same task.
     finishLoading();
