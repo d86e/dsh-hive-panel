@@ -17,6 +17,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 59 checks pass, including the queen-exit announcement and the single-toggle
   assertion.
+### Published
+
+- npm: `dsh-hive-panel@1.0.34` on 2026-12-06.
+
 ## [1.0.33] - 2026-12-06
 
 ### Changed
