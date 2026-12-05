@@ -234,6 +234,12 @@ package linked into the DSH profile, and finally `npx`. If the probe found nothi
 skip the failing PATH attempt and go straight to npx; `/api/status` reports the source
 (`binSource: config|path|npx`). `hive-consensus` is a first-class bin for `events-prune`.
 
+`/queen off` is a full exit, not just prompt suppression: the host asks the supervisor to
+clear that repository's queen registration (stopping checkpoint/anomaly delivery),
+interrupts the current turn through the live Agent when the host supports it (otherwise it
+says so explicitly), and delivers the user-role stop message 「女王已退出，停止当前工作」 to
+the Session. The action output and the snapshot `queen.exit` report each step.
+
 Reads are split and cheap: `/api/status` paints the top bar (counts + supervisor summary,
 no lane rows) in well under 200ms, while `/api/tasks` and `/api/events` page independently.
 Identical parameters hit a 2-second host-memory cache, `/api/status` and `/api/tasks` share

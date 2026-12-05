@@ -97,6 +97,10 @@ assert.ok(clientSource.includes("'/api/status'"), 'the client bundle never point
 assert.ok(clientSource.includes("'/api/tasks'"), 'the client bundle never points at the split tasks route')
 assert.ok(clientSource.includes("'/api/events'"), 'the client bundle never points at the split events route')
 assert.ok(clientSource.includes('statusUrl'), 'the client bundle never forwards a status URL')
+assert.ok(clientSource.includes('supervisorInlinePause'), 'the panel never renders a supervisor pause button')
+assert.ok(clientSource.includes('pauseSupervisor'), 'the panel pause button never calls supervisor pause')
+assert.ok(clientSource.includes('supervisor.pauseFailed'), 'a failed supervisor pause never shows a reason')
+assert.ok(clientSource.includes('queen.exited'), 'the panel never announces that queen mode is off')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
@@ -340,6 +344,7 @@ function createCtx(options = {}) {
   }
   const sessionPersistence = stored.size === 0 ? undefined : { async stat(id) { return stored.get(id) } }
   const supervisor = options.supervisor
+  const fakeAgent = options.agent
   const ctx = {
     effect(run) { const dispose = run(); effects.push(dispose); return dispose },
     get(name) {
@@ -363,7 +368,7 @@ function createCtx(options = {}) {
     commands: {
       register(definition) { commands.set(definition.name, definition); return () => commands.delete(definition.name) },
     },
-    agents: { get(id) { return live.get(id) === undefined ? undefined : { session: live.get(id) } } },
+    agents: { get(id) { if (fakeAgent !== undefined) return fakeAgent; return live.get(id) === undefined ? undefined : { session: live.get(id) } } },
     on(name, listener) { listeners.set(name, listener) },
     logger: { warn() {} },
   }
@@ -1724,6 +1729,77 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(badInits.length, 1, 'a malformed marker must be treated as an old version')
   ok('plugin-upgrade contracts refresh once: old/malformed markers run hive init --force and write the marker; current/uninitialised/failing repos are skipped or reported in status')
 }
+// ── 11j. /queen off side effects: supervisor, interrupt, stop message ──────
+{
+  const supervisorCalls = []
+  const agentCalls = { cancels: [], messages: [] }
+  const fakeSupervisor = {
+    clearQueenSession(repo) { supervisorCalls.push(repo) },
+    status() { return { repos: [], queens: [], waiting: null } },
+  }
+  const fakeAgent = {
+    session: { id: 's-live', header: { id: 's-live', cwd: repo } },
+    cancel(cause, options) { agentCalls.cancels.push({ cause, options }) },
+    followup(message) { agentCalls.messages.push(message) },
+  }
+  const shim = createCtx({ live, cwdOf, writable: true, supervisor: fakeSupervisor, agent: fakeAgent })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const section = shim.sections.find(entry => entry.name === 'hive:queen')
+  const agentRef = { session: { id: 's-live' } }
+  section.text({ agent: agentRef })
+  const off = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
+  assert.equal(off.status, 200)
+  assert.equal(off.body.ok, true)
+  assert.deepEqual(supervisorCalls, [repo], 'queen-off must clear the supervisor queen for the repo')
+  assert.equal(agentCalls.cancels.length, 1, 'queen-off must interrupt the current turn')
+  assert.match(String(agentCalls.cancels[0].cause.message), /queen off/)
+  assert.equal(agentCalls.messages.length, 1, 'queen-off must deliver one stop message')
+  const stopText = agentCalls.messages[0].content[0].text
+  assert.match(stopText, /停止当前工作/)
+  assert.equal(agentCalls.messages[0].role, 'user')
+  assert.match(off.body.stdout, /supervisor queen cleared/)
+  assert.match(off.body.stdout, /current turn interrupted/)
+  assert.match(off.body.stdout, /stop message delivered/)
+  const snap = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(snap.body.queen.active, false)
+  assert.equal(snap.body.queen.exit.supervisor.cleared, true)
+  assert.equal(snap.body.queen.exit.interrupted, true)
+  assert.equal(snap.body.queen.exit.messageDelivered, true)
+
+  // /queen off in the chat uses the same hook.
+  section.text({ agent: agentRef })
+  const command = shim.commands.get('queen').handler({ agent: agentRef, rawInput: ' off ', signal: {}, attachments: [], commandId: 'cmd-exit' })
+  assert.equal(command.kind, 'success')
+  assert.match(command.text, /已注销 supervisor 女王/)
+  assert.match(command.text, /已中断当前回合/)
+  assert.equal(supervisorCalls.length, 2, 'the command must clear the supervisor queen too')
+  assert.equal(agentCalls.cancels.length, 2)
+
+  // No undoable supervisor / no interrupt support: report clearly, still deliver.
+  const limitedAgent = {
+    session: { id: 's-limited', header: { id: 's-limited', cwd: repo } },
+    followup(message) { limitedMessages.push(message) },
+  }
+  const limitedMessages = []
+  const limitedShim = createCtx({
+    live: new Map([['s-limited', { id: 's-limited', header: { id: 's-limited', cwd: repo } }]]),
+    cwdOf: () => repo,
+    agent: limitedAgent,
+  })
+  host.apply(limitedShim.ctx, { writable: true })
+  const limitedRoute = limitedShim.routes.get('/api/hive')
+  const limitedSection = limitedShim.sections.find(entry => entry.name === 'hive:queen')
+  limitedSection.text({ agent: { session: { id: 's-limited' } } })
+  const limited = await call(limitedRoute, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-limited' }, body: {} })
+  assert.equal(limited.status, 200)
+  assert.match(limited.body.stdout, /supervisor queen NOT cleared/, 'a missing supervisor API must be reported')
+  assert.match(limited.body.stdout, /host does not support interrupting/, 'an unsupported interrupt must be reported')
+  assert.match(limited.body.stdout, /stop message delivered/)
+  assert.equal(limitedMessages.length, 1)
+  assert.match(limitedMessages[0].content[0].text, /停止当前工作/)
+  ok('/queen off clears the supervisor queen, interrupts the current turn when supported, delivers the stop message, and reports unsupported capabilities')
+}
 // ── 12. queen activation / scope / exit ─────────────────────────────────────
 {
   const shim = createCtx({
@@ -1803,7 +1879,10 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.notEqual(queenSection.text({ agent }), '')
   const exited = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
   assert.equal(exited.status, 200)
-  assert.deepEqual(exited.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  assert.equal(exited.body.ok, true)
+  assert.equal(exited.body.code, 0)
+  assert.match(exited.body.stdout, /queen mode off/)
+  assert.match(exited.body.stdout, /supervisor queen NOT cleared|supervisor queen cleared/)
   assert.equal(queenSection.text({ agent }), '')
 
   // A repository without .hive/roles/queen.md falls back to the coordinator contract.
@@ -1866,10 +1945,12 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   // Explicit off is remembered; the next snapshot must not re-activate.
   const offFirst = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
   assert.equal(offFirst.status, 200)
-  assert.deepEqual(offFirst.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  assert.equal(offFirst.body.ok, true)
+  assert.match(offFirst.body.stdout, /queen mode off/)
   const offSecond = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
   assert.equal(offSecond.status, 200, 'queen-off must be idempotent')
-  assert.deepEqual(offSecond.body, { ok: true, code: 0, stdout: '', stderr: '' })
+  assert.equal(offSecond.body.ok, true)
+  assert.match(offSecond.body.stdout, /queen mode off/)
   const afterOff = await snapshot()
   assert.deepEqual(afterOff.body.queen, { active: false, source: null, repo })
   assert.equal(section.text({ agent }), '')

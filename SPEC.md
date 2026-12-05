@@ -391,7 +391,16 @@ Activation:
 
 Deactivation:
 
-- `/queen off` (calling Session only), `queen-off` action, or `agent/disposed`.
+- `/queen off` (calling Session only), `queen-off` action, or `agent/disposed`. An explicit
+  exit does more than stop the prompt injection: it asks the mounted supervisor to clear the
+  queen registration for that repository (`clearQueenSession(repo)` / its documented alias,
+  plus `stopDelivery(repo)` when present) so checkpoint and anomaly delivery stop; it
+  interrupts the current turn through the live Agent (`cancel` / `abort` / `interrupt`) when
+  the host supports it (otherwise the result and `queen.exit` say so explicitly); and it
+  delivers a user-role stop message 「女王已退出，停止当前工作」 to the Session. The action
+  envelope's `stdout` lists each step, and the snapshot's `queen.exit` carries
+  `{ supervisor:{cleared,method,stoppedDelivery,error}, interrupted, interruptSupported,
+  messageDelivered, notices }` for the panel to show the exit state.
 - Exit is idempotent and explicit: the Session is remembered as suppressed, so neither
   prompt nor snapshot auto-activation turns it back on. `queen-on` / `/queen on` lifts it.
 - Process restart forgets both activation and suppression (fail-safe).

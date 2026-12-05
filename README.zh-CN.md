@@ -173,6 +173,10 @@ PATH → DSH profile 中 `link:`/`file:` 仓库暴露的绝对 bin → `npx`；�
 先付失败 PATH spawn 的代价；`/api/status` 的 `binSource` 标出 `config|path|npx`；`hive-consensus`
 是一等 bin（events-prune 使用）。
 
+`/queen off` 是完整退出：插件会请 supervisor 注销该仓库的女王登记（停止 checkpoint/异常投递）、
+在宿主 Agent 支持时中断当前回合（不支持会明确告知），并向会话投递「女王已退出，停止当前工作」；
+动作输出与快照 `queen.exit` 会列出每一步结果。supervisor 条目的暂停按钮调 `op=pause`（带 repo），失败显示原因。
+
 批量写动作走一个 host 路由：`POST /api/action` 接受 `{op, ids}`（`tasks-rm`/`events-delete`）或
 `{op:'events-prune', before}`；每个 id 逐条执行并返回 `{id, ok, error?}`，部分失败不影响其余，
 每次批量追加一条 `panel_batch` 审计事件；`events-delete` 原子重写 events.jsonl 并保留 `.bak` 备份，
