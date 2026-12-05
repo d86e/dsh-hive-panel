@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.14] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.8: task rows strip the workflow prefix and show
+  only the task name, while the task details keep the full title. Browser bundle rebuilt.
+
+### Tests
+
+- 48 checks pass, including the synced prefix stripping and the full-title detail.
+
 ## [1.0.13] - 2026-12-05
 
 ### Fixed
