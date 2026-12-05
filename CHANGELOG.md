@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.31] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.23: lane virtual windows are sized from the
+  real viewport (56 rows scroll to the bottom, exact inner height, recompute on data
+  change). Browser bundle rebuilt.
+
+### Tests
+
+- 51 checks pass, including the synced viewport-sized lane windows.
 ## [1.0.30] - 2026-12-05
 
 ### Fixed
