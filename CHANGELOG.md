@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.36] - 2026-12-06
+
+### Added
+
+- Queen prompt token governance: the first turn injects the full contract, later
+  turns inject a ≤8K-character summary, and the host exposes `promptCache` /
+  `queenInjection` on the snapshot so the panel shows what the queen actually received.
+
+### Tests
+
+- 60 checks pass, including the first-full/later-summary injection and the cache
+  exposure.
 ## [1.0.35] - 2026-12-06
 
 ### Fixed
