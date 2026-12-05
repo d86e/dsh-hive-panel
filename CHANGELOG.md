@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.27] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.20: an expanded event row stays in normal
+  flow (the detail no longer disappears or overlaps the next row), rows have a
+  variable height and the scroll position survives a refresh. Browser bundle rebuilt.
+
+### Tests
+
+- 51 checks pass, including the synced expanded-row flow and scroll anchor.
 ## [1.0.26] - 2026-12-05
 
 ### Fixed
