@@ -25,6 +25,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   registration, subagent exclusion, `/queen off` suppression and the unchanged
   invariants / role cap paths.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.4` on 2026-12-05.
+
 ## [1.0.3] - 2026-12-05
 
 ### Fixed
