@@ -31,6 +31,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 61 checks pass, including restart persistence of the queen-off marker and its
   clearing.
+### Published
+
+- npm: `dsh-hive-panel@1.0.39` on 2026-12-06.
+
 ## [1.0.38] - 2026-12-06
 
 ### Removed
