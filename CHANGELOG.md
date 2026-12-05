@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 41 checks pass, including the synced waiting-reclaim chip and the rebuilt client.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.7` on 2026-12-05.
+
 ## [1.0.6] - 2026-12-05
 
 ### Changed
