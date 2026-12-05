@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.20] - 2026-12-05
+
+### Changed
+
+- Renderer and stylesheet re-synced from hive-panel 1.0.14: tasks are paged inside
+  independently scrolling lanes, each lane caps at 5000 records with a 20-row virtual
+  window and a recycle hint, appending never moves the lane scroll, and task search and
+  task details are served by the backend. Browser bundle rebuilt.
+
+### Tests
+
+- 48 checks pass, including the synced bounded paged lanes and the rebuilt client.
+
 ## [1.0.19] - 2026-12-05
 
 ### Changed
