@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.34] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.26: the bundle reports a queen exit so the
+  panel announces queen mode off, and the duplicate supervisor pause action next to
+  the status text is gone (single toggle only). This closes the red check/CI from
+  1.0.33, which shipped a bundle without the `queen.exited` announcement.
+
+### Tests
+
+- 59 checks pass, including the queen-exit announcement and the single-toggle
+  assertion.
 ## [1.0.33] - 2026-12-06
 
 ### Changed
