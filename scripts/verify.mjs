@@ -88,7 +88,7 @@ assert.ok(clientSource.includes('ctx.locale.bind('), 'the client half never bind
 assert.ok(clientSource.includes('uiWorkspace'), 'the client bundle never resolves workspace navigation')
 assert.ok(clientSource.includes('hiveOpenSession'), 'the client bundle never forwards an open-session callback')
 assert.ok(clientSource.includes('drawer.openChat'), 'the inlined renderer lost the Open agent chat copy')
-assert.ok(clientSource.includes('boardError'), 'the inlined renderer lost the board diagnostic rendering')
+assert.equal(clientSource.includes('hive-agent-count'), false, 'the top bar must not render an agent chip')
 assert.ok(clientSource.includes('initialised: true'), 'the client bundle never switches out of the init card on success')
 assert.ok(clientSource.includes('crossRepoBlocked'), 'the panel never reads the supervisor cross-repository rejection counter')
 assert.ok(clientSource.includes('lastCrossRepoBlocked'), 'the panel never reads the last cross-repository rejection')
