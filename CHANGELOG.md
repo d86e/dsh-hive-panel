@@ -12,6 +12,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   auto-activation skip injection, supervisor registration and delivery until an explicit
   `/queen on` / panel enable clears it.
 
+### Fixed
+
+- Malformed percent-encoding (or an invalid URL) on any host route returns a JSON
+  `hive/invalid-request` 400 instead of escaping the fetch handler; action, batch and
+  light-route exceptions are folded into JSON errors as well.
+
 ### Removed
 
 - The token telemetry added in 1.0.36 (`queenInjection` / `promptCache` status

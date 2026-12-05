@@ -175,6 +175,10 @@ interface ConnectionFetchRoute {
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
+- **请求健壮性**：畸形 percent-encoding / 非法 URL 在每条 host 路由返回 `400 JSON`
+  `hive/invalid-request`（不抛出、不 500 崩）；action/batch/status 的 bridge 异常折成
+  JSON（action 走动作信封，其余 `hive/internal` 500）。
+
 - **批量写动作**：`POST /api/action` 仅 writable 挂载；`tasks-rm` 逐 id 跑 `hive tasks rm <id>`；
   `events-delete` 按 `ts+kind+actor+task` 键删除，先复制 `.hive/events.jsonl.bak` 再写临时文件 rename
   原子替换；`events-prune` 调 `hive-consensus events prune --before <ISO>`。每个 id 独立 ok/error，
@@ -505,7 +509,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 61 checks passed
+# 62 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、

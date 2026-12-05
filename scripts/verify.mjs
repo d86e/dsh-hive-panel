@@ -962,6 +962,61 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   ok('/api/action batch runs tasks-rm ids one by one, reports per-id ok/error, continues after failures, writes a panel_batch audit event')
   ok('events-delete matches ts+kind+actor+task keys, atomically rewrites with a .bak backup; events-prune calls hive-consensus; cross-repo and read-only batches are refused before spawn')
 }
+// ── 6h. malformed requests and action failures stay JSON ───────────────────
+{
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, { writable: true })
+  const readRaw = async (route, rawQuery, init = {}) => {
+    const response = await route.fetch(new Request('http://127.0.0.1:59403' + route.path + '?' + rawQuery, init))
+    const text = await response.text()
+    let body = null
+    try { body = JSON.parse(text) } catch { body = text }
+    return { status: response.status, body, contentType: response.headers.get('content-type') }
+  }
+  for (const path of ['/api/hive', '/api/status', '/api/tasks', '/api/events', '/api/action']) {
+    const route = shim.routes.get(path)
+    assert.ok(route, 'route missing: ' + path)
+    for (const raw of ['op=snapshot&sessionId=s-live&x=%ZZ', 'op=events&sessionId=s-live&cursor=%E0%A4%A']) {
+      const isActionRoute = path === '/api/action'
+      const result = await readRaw(route, raw, isActionRoute ? { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } } : { method: 'GET' })
+      assert.equal(result.status, 400, path + ' must answer 400 for malformed percent-encoding, got ' + result.status)
+      assert.match(result.contentType, /application\/json/, path + ' must answer JSON')
+      assert.equal(result.body.error.code, 'hive/invalid-request')
+      assert.equal(typeof result.body.error.message, 'string')
+    }
+  }
+  // An invalid request URL (not just a bad query) is also a JSON 400.
+  const badUrlRoute = shim.routes.get('/api/hive')
+  const badUrl = await badUrlRoute.fetch(new Request('http://127.0.0.1:59403/api/hive?x=%', { method: 'GET' }))
+  assert.equal(badUrl.status, 400)
+  assert.equal((await badUrl.json()).error.code, 'hive/invalid-request')
+
+  // A bridge exception in an action must be reported as JSON, not thrown out
+  // of the fetch handler (which would tear down the response).
+  const throwingBridge = {
+    action() { throw new Error('boom action') },
+    batchAction() { throw new Error('boom batch') },
+    status() { throw new Error('boom status') },
+    taskPage() { throw new Error('boom tasks') },
+    eventPage() { throw new Error('boom events') },
+    snapshot() { throw new Error('boom snapshot') },
+  }
+  const hiveActionFetch = host.createFetchHandler(throwingBridge)
+  const thrownAction = await hiveActionFetch(new Request('http://127.0.0.1:59403/api/hive?op=action&name=claim&sessionId=s-live', { method: 'POST', body: '{}' }))
+  assert.equal(thrownAction.status, 500)
+  const thrownActionBody = await thrownAction.json()
+  assert.equal(thrownActionBody.ok, false)
+  assert.match(thrownActionBody.stderr, /boom action/)
+  const batchFetch = host.createBatchHandler(throwingBridge)
+  const thrownBatch = await batchFetch(new Request('http://127.0.0.1:59403/api/action?sessionId=s-live', { method: 'POST', body: '{"op":"tasks-rm","ids":["c1"]}' }))
+  assert.equal(thrownBatch.status, 500)
+  assert.equal((await thrownBatch.json()).error.code, 'hive/internal')
+  const statusFetch = host.createStatusHandler(throwingBridge)
+  const thrownStatus = await statusFetch(new Request('http://127.0.0.1:59403/api/status?sessionId=s-live', { method: 'GET' }))
+  assert.equal(thrownStatus.status, 500)
+  assert.equal((await thrownStatus.json()).error.code, 'hive/internal')
+  ok('malformed percent-encoding returns JSON 400 on every host route; action/batch/status exceptions return JSON errors instead of escaping')
+}
 // ── 6d. initialised accepts the files hive init writes (no ref needed) ─────
 {
   const markerOnly = join(fixture, 'marker-roles')

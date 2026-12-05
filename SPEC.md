@@ -81,6 +81,12 @@ the repository scope line, the workspace role, and the exit hint. The full role
 uses `formatQueenSummary()`, bounded by `QUEEN_SUMMARY_MAX_CHARS = 8192` (the summary
 is used only when it is actually shorter than the full role). `/queen on` re-arms
 the full injection.
+**Malformed requests.** A request URL with malformed percent-encoding (or any
+invalid URL) is answered with `400 { ok:false, error:{ code:'hive/invalid-request',
+message } }` on every host route instead of throwing out of the fetch handler.
+`op=action`, `/api/action` and the light read routes also fold unexpected bridge
+exceptions into JSON (`hive/internal`, 500) so a failing action can never tear down
+the route.
 **Repository binding.** Every request is bound to the `sessionId` it names: the host
 resolves that Session's cwd and never accepts a path from the client. A `repo`, `repoPath`
 or `cwd` query/body parameter is allowed only when it resolves to the same repository root
