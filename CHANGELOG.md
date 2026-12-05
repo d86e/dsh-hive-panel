@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.30] - 2026-12-05
+
+### Fixed
+
+- **Terminology in the injected queen contract: "task", never "card".** The trusted
+  invariants, the fallback role, the exit hint and the repository-scope line no longer say
+  "fine-grained cards"/"card title"/"task, card, digest" (or 卡片/卡片标题): they say tasks/任务.
+  This removes the last wording that made the queen reply "已建卡" even after the hive
+  contract was renamed.
+
+### Tests
+
+- The exit-hint assertion and the fallback-role assertion expect the task wording; `npm run
+  check` passes.
+
 ## [1.0.29] - 2026-12-05
 
 ### Changed
