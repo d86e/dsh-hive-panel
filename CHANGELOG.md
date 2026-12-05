@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.7] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.3: when no worker is live but claimed tasks
+  remain, the header count shows "等待回收 N / waiting to reclaim N" with an explanatory
+  tooltip instead of implying that nothing is happening. Browser bundle rebuilt.
+
+### Tests
+
+- 41 checks pass, including the synced waiting-reclaim chip and the rebuilt client.
+
 ## [1.0.6] - 2026-12-05
 
 ### Changed
