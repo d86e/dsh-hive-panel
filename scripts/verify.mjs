@@ -396,7 +396,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'boardError', 'tasks', 'stats', 'events', 'writable', 'queen', 'roles']) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
-  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'events', 'initialised', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
   assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
   assert.deepEqual(outcome.body.roles, {
     list: [
@@ -535,7 +535,12 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   host.apply(runShim.ctx, {})
   const outcome = await call(runShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-runs' } })
   assert.equal(outcome.status, 200)
-  const [ran, corrupt, never, unsafe, legacy] = outcome.body.tasks
+  const byTaskId = new Map(outcome.body.tasks.map(task => [task.id, task]))
+  const ran = byTaskId.get('c1')
+  const corrupt = byTaskId.get('c2')
+  const never = byTaskId.get('c3')
+  const unsafe = byTaskId.get('../escape')
+  const legacy = byTaskId.get('c4')
   assert.deepEqual(ran.lastRun, doneRecord, 'a valid record is attached verbatim under lastRun')
   assert.equal(ran.lastRun.sessionId, 'child-1', 'the worker Session id must reach the panel snapshot')
   assert.equal(ran.lastRun.agentName, 'lead/agent-1', 'the worker name must reach the panel snapshot')
