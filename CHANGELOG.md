@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-12-05
+
+### Fixed
+
+- The queen contract is never injected into worker Sessions: activation worker Sessions
+  (subagent / delegation children) are skipped before the cwd-based queen detection, so
+  a worker running inside an initialised repository is not treated as the queen and does
+  not receive the queen invariants or the `/queen off` suppression. Complements
+  dsh-hive-runner 1.0.11's worker exemption in the tool guard.
+
+### Tests
+
+- 43 checks pass, including the worker Session skip and the unchanged queen paths.
+
 ## [1.0.9] - 2026-12-05
 
 ### Fixed
