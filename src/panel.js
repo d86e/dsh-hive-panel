@@ -2224,6 +2224,8 @@ export const messages = Object.freeze({
     "board.clearSelection": "Clear selection",
     "board.deleteSelected": "Delete selected",
     "board.deleteConfirm": "Delete {count} selected tasks? This cannot be undone.",
+    "board.claimedNoDelete": "In-progress tasks cannot be deleted; abort or wait for them to finish.",
+    "batch.skippedClaimed": "{count} in-progress tasks skipped",
     "events.selectAll": "Select all",
     "events.clearSelection": "Clear selection",
     "events.selectionCount": "Selected {count}",
@@ -2410,6 +2412,15 @@ export const messages = Object.freeze({
     "supervisor.resume": "resume",
     "supervisor.resumeAria": "Resume the supervisor for {repo}",
     "supervisor.resumeFailed": "Could not resume the supervisor",
+    "supervisor.pause": "pause",
+    "supervisor.pauseAria": "Pause the supervisor for {repo}",
+    "supervisor.pauseFailed": "Could not pause the supervisor",
+    "queen.exited": "Queen mode is off — this Session is back to normal coding mode.",
+    "queen.exitInterrupted": "The current turn was interrupted.",
+    "queen.exitInterruptFailed": "Interrupting the current turn failed.",
+    "queen.exitInterruptUnsupported": "The host cannot interrupt the current turn; stop it manually.",
+    "queen.exitMessageDelivered": "A stop message was delivered to the Session.",
+    "queen.exitMessageFailed": "The stop message was not delivered.",
     "limits.open": "Settings",
     "limits.openAria": "Open agent concurrency settings",
     "limits.title": "Agent concurrency",
@@ -2600,6 +2611,8 @@ export const messages = Object.freeze({
     "board.clearSelection": "清除选择",
     "board.deleteSelected": "删除所选",
     "board.deleteConfirm": "删除所选的 {count} 个任务？不可撤销。",
+    "board.claimedNoDelete": "进行中的任务不能删除，请先中止或等它完成",
+    "batch.skippedClaimed": "{count} 条进行中被跳过",
     "events.selectAll": "全选",
     "events.clearSelection": "清除选择",
     "events.selectionCount": "已选 {count}",
@@ -2786,6 +2799,15 @@ export const messages = Object.freeze({
     "supervisor.resume": "恢复",
     "supervisor.resumeAria": "恢复 {repo} 的 supervisor",
     "supervisor.resumeFailed": "恢复 supervisor 失败",
+    "supervisor.pause": "暂停",
+    "supervisor.pauseAria": "暂停 {repo} 的 supervisor",
+    "supervisor.pauseFailed": "暂停 supervisor 失败",
+    "queen.exited": "女王模式已关闭，本会话恢复普通编码模式。",
+    "queen.exitInterrupted": "已中断当前回合。",
+    "queen.exitInterruptFailed": "中断当前回合失败。",
+    "queen.exitInterruptUnsupported": "宿主不支持中断当前回合，请手动停止。",
+    "queen.exitMessageDelivered": "已向本会话投递停止消息。",
+    "queen.exitMessageFailed": "未能向本会话投递停止消息。",
     "limits.open": "设置",
     "limits.openAria": "打开智能体并发上限设置",
     "limits.title": "智能体的并发上限",
@@ -3339,6 +3361,14 @@ export function renderModel(snapshot) {
               ? rawQueen.source
               : null,
           repo: typeof rawQueen.repo === "string" ? rawQueen.repo : "",
+          exit: isRecord(rawQueen.exit)
+            ? {
+              interrupted: rawQueen.exit.interrupted === true,
+              interruptSupported: rawQueen.exit.interruptSupported === true,
+              messageDelivered: rawQueen.exit.messageDelivered === true,
+              supervisorCleared: Boolean(isRecord(rawQueen.exit.supervisor) && rawQueen.exit.supervisor.cleared === true),
+            }
+            : null,
         };
   const rawRoles = isRecord(source.roles) ? source.roles : null;
   const rolesLimits = {};
@@ -4274,6 +4304,11 @@ export function mount(root, options = {}) {
   const supervisorInlineLabel = element(doc, "span", "hive-supervisor-inline-label", translate("supervisor.label"));
   const supervisorInlineSep = element(doc, "span", "hive-supervisor-inline-sep", "·");
   const supervisorInlineState = element(doc, "span", "hive-supervisor-inline-state", "");
+  const supervisorInlinePause = element(doc, "button", "hive-btn hive-supervisor-inline-pause is-hidden", translate("supervisor.pause"));
+  setAttr(supervisorInlinePause, "type", "button");
+  supervisorInlinePause.addEventListener("click", () => {
+    if (supervisorInlineRow) void pauseSupervisor(supervisorInlineRow, supervisorInlinePause);
+  });
   const supervisorInlineResume = element(doc, "button", "hive-btn hive-supervisor-inline-resume is-hidden", translate("supervisor.resume"));
   setAttr(supervisorInlineResume, "type", "button");
   supervisorInlineResume.addEventListener("click", () => {
@@ -4282,6 +4317,7 @@ export function mount(root, options = {}) {
   supervisorInline.appendChild(supervisorInlineLabel);
   supervisorInline.appendChild(supervisorInlineSep);
   supervisorInline.appendChild(supervisorInlineState);
+  supervisorInline.appendChild(supervisorInlinePause);
   supervisorInline.appendChild(supervisorInlineResume);
   bar.appendChild(supervisorInline);
 
@@ -7278,6 +7314,7 @@ function renderMarkdownInto(doc, host, source) {
     supervisorInlineState.className = "hive-supervisor-inline-state";
     supervisorInlineState.textContent = "";
     supervisorInlineResume.className = "hive-btn hive-supervisor-inline-resume is-hidden";
+    supervisorInlinePause.className = "hive-btn hive-supervisor-inline-pause is-hidden";
     supervisorInlineLabel.textContent = translate("supervisor.label");
     supervisorInlineSep.textContent = "·";
     if (!lastModel) return;
@@ -7332,6 +7369,11 @@ function renderMarkdownInto(doc, host, source) {
       supervisorInlineResume.className = "hive-btn hive-supervisor-inline-resume";
       setAttr(supervisorInlineResume, "title", aria);
       setAttr(supervisorInlineResume, "aria-label", aria);
+    } else if (row) {
+      const aria = translate("supervisor.pauseAria").replace("{repo}", row.repo);
+      supervisorInlinePause.className = "hive-btn hive-supervisor-inline-pause";
+      setAttr(supervisorInlinePause, "title", aria);
+      setAttr(supervisorInlinePause, "aria-label", aria);
     }
   }
   function setSupervisorData(rows) {
@@ -7404,6 +7446,31 @@ function renderMarkdownInto(doc, host, source) {
     }
   }
 
+  async function pauseSupervisor(row, button) {
+    if (destroyed || !fetchImpl) return;
+    if (button) button.disabled = true;
+    try {
+      const response = await fetchImpl(supervisorEndpoint("pause"), {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ repo: row.repo }),
+      });
+      if (!response || response.ok === false) throw new Error("supervisor pause failed with status " + (response ? response.status : "none"));
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      if (payload && payload.ok === false) throw new Error(asString(payload.error && payload.error.message) || "supervisor pause failed");
+      await refreshSupervisor(true);
+    } catch (error) {
+      if (button) button.disabled = false;
+      if (!destroyed) {
+        showToast("error", translate("supervisor.pauseFailed"), actionErrorDetail(error) || translate("supervisor.pauseFailed"));
+      }
+    }
+  }
   async function resumeSupervisor(row, button) {
     if (destroyed || !fetchImpl) return;
     if (button) button.disabled = true;
@@ -7608,11 +7675,47 @@ function renderMarkdownInto(doc, host, source) {
     return results;
   }
 
+  function taskStateById(id) {
+    const wanted = String(id);
+    for (const lane of LANE_ORDER) {
+      const task = (taskSlices[lane] || []).find((entry) => String(entry.id) === wanted);
+      if (task) return String(task.state || lane);
+    }
+    if (lastModel) {
+      for (const lane of LANE_ORDER) {
+        const card = ((lastModel.lanes && lastModel.lanes[lane]) || []).find((entry) => String(entry.id) === wanted);
+        if (card) return String(card.state || lane);
+      }
+      const task = (lastModel.taskList || []).find((entry) => String(entry.id) === wanted);
+      if (task) return String(task.state || "pending");
+    }
+    return "";
+  }
+
+  function batchSummaryText(okCount, failCount, skipped) {
+    let text = translate("batch.summary").replace("{ok}", String(okCount)).replace("{fail}", String(failCount));
+    if (skipped > 0) text += " · " + translate("batch.skippedClaimed").replace("{count}", String(skipped));
+    return text;
+  }
+
   async function runBatch(op, payload, laneNames = []) {
     if (batchBusy || !fetchImpl) return;
     batchBusy = true;
     setBatchBusyState(true);
+    let skippedClaimed = 0;
     try {
+      if (op === "tasks-rm" && Array.isArray(payload.ids)) {
+        const deletable = [];
+        for (const id of payload.ids) {
+          if (taskStateById(id) === "claimed") skippedClaimed += 1;
+          else deletable.push(id);
+        }
+        payload = { ...payload, ids: deletable };
+        if (deletable.length === 0) {
+          showToast(skippedClaimed > 0 ? "error" : "success", batchSummaryText(0, 0, skippedClaimed), "");
+          return;
+        }
+      }
       let status = 0;
       let results = null;
       try {
@@ -7655,7 +7758,7 @@ function renderMarkdownInto(doc, host, source) {
       }
       const failures = (results || []).filter((entry) => entry && entry.ok === false);
       const okCount = (results || []).filter((entry) => entry && entry.ok === true).length;
-      const summary = translate("batch.summary").replace("{ok}", String(okCount)).replace("{fail}", String(failures.length));
+      const summary = batchSummaryText(okCount, failures.length, skippedClaimed);
       const detail = failures.map((entry) => asString(entry.id || entry.key || "") + ": " + asString(entry.error || entry.stderr || "")).filter(Boolean).join("; ");
       showToast(failures.length > 0 ? "error" : "success", summary, detail);
       if (op.startsWith("events-")) {
@@ -7722,8 +7825,14 @@ function renderMarkdownInto(doc, host, source) {
     node._hiveCard = card;
     node._hiveLane = lane;
     if (node._hiveCheck) {
+      const claimed = String(card.state || lane) === "claimed";
       node._hiveCheck.checked = selectedTasks.has(String(card.id));
       node._hiveKnown = node._hiveCheck.checked;
+      node._hiveCheck.disabled = claimed;
+      const label = claimed ? translate("board.claimedNoDelete") : translate("board.selectTask");
+      setAttr(node._hiveCheck, "title", label);
+      setAttr(node._hiveCheck, "aria-label", label);
+      node._hiveCheck.className = "hive-card-check" + (claimed ? " is-disabled" : "");
     }
     node._hiveTitle.textContent = title;
     setAttr(node, "aria-label", translate("card.openAria") + " " + title);
@@ -9236,7 +9345,18 @@ function renderMarkdownInto(doc, host, source) {
     hideEventSkeleton();
     const model = renderModel(lastSnapshot);
     if (lastModel && lastModel.repo !== model.repo) resetRepoState();
+    const queenWasActive = Boolean(lastModel && lastModel.queen && lastModel.queen.active);
     lastModel = model;
+    if (queenWasActive && !(model.queen && model.queen.active)) {
+      const exit = model.queen && model.queen.exit ? model.queen.exit : null;
+      const detail = exit === null
+        ? translate("queen.exited")
+        : [translate("queen.exited"),
+          exit.interrupted ? translate("queen.exitInterrupted") : (exit.interruptSupported ? translate("queen.exitInterruptFailed") : translate("queen.exitInterruptUnsupported")),
+          exit.messageDelivered ? translate("queen.exitMessageDelivered") : translate("queen.exitMessageFailed")
+        ].join(" ");
+      showToast("success", translate("queen.exited"), detail);
+    }
     // Hide the skeleton before measuring lane heights so the first data frame
     // already has the final viewport and renders once, in the same task.
     finishLoading();
