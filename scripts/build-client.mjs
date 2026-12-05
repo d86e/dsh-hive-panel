@@ -51,6 +51,7 @@ const moduleCode = [
   "          snapshotUrl: HIVE_API_PREFIX + '?op=snapshot' + suffix,",
   "          // Split light routes: top bar status first, then paged tasks/events.",
   "          statusUrl: '/api/status' + suffix,",
+  "          batchUrl: '/api/action' + suffix,",
   "          actionsUrl: HIVE_API_PREFIX + '?op=action&name={name}' + suffix,",
   "          tasksUrl: '/api/tasks' + suffix,",
   "          taskUrl: HIVE_API_PREFIX + '?op=task&id={id}' + suffix,",
