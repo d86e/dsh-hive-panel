@@ -332,7 +332,10 @@ token（PATH 名或绝对路径）。
   人类明确要执行时建任务）——旧版 `hive init` 写出的工作区角色文件无法覆盖它，因此生产红线不依赖
   仓库是否重新 init。invariants 另含**工具边界**（中英各一句）：禁止 `write`/`edit`/`apply_patch`/
   `bash`/`cua` 等修改文件或执行命令的工具，任务与状态只用 `hive_*` 工具，`claim`/`done`/`fail` 是
-  worker 动作女王不得调用，实现交给 supervisor；这样老仓库不重跑 init 也能拿到该边界。总长 **≤ 24576 字符**；超长截断并标注
+  worker 动作女王不得调用，实现交给 supervisor；**仓库范围**（只处理自己仓库的摘要/任务/异常/worker 会话，
+  其他仓库一律忽略）与 **PTC 工具调用方式**（Hive 工具可能不直接暴露，在 `run_code` 里用
+  `await tools.hive_*` 调用，例如 `await tools.hive_tasks({ action: "list" })`；看不到直接工具≠工具不存在），
+  中英各一句；这样老仓库不重跑 init 也能拿到该边界。总长 **≤ 32768 字符**；超长截断并标注
   `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`；兜底与退出提示
   都写明协调者契约（细粒度卡、每卡必须有验收命令、排序/监督/审查/汇报，永不写码）。
 - **不污染会话日志**：不 append 自定义 session 事件（第三方未知事件会让 resume 拒绝解释日志），
@@ -417,7 +420,7 @@ ctx.uiWorkspace.openSession(address /* SubagentAddress */)
 | `ctx.systemPrompt.section` 行号 `:485-495` | 实际 `:485` 起；`assemble()` 在 `:621` | 一致 |
 | `commands.register` 未给行号 | `dsh-commands/src/index.ts:285`，返回同步 disposer | 已在 queen 中显式 dispose |
 | 女王端点样例是独立路由 `/api/hive-panel/queen` | 本实现折叠进单一路由 `/api/hive?op=action&name=init\|queen-on\|queen-off` | 少一条路由；语义不变 |
-| 女王角色上限 24 KiB | 本实现与之一致：**24576 字符**（含来源标注/退出提示） | 与协调者任务契约一致 |
+| 女王角色上限 24 KiB | 本实现提高到 **32768 字符**（32 KiB，含来源标注/退出提示） | 契约增长后不再截断 |
 | “用 `resolveCore` 解析 hive 二进制” | host 侧无自动解析；本实现用受信配置 `bins` 或 PATH（`hive`/`hive-tasks`/`hive-run`/`moc`） | 找不到命令时返回干净的非 0 退出码与 stderr，不假装成功 |
 | 组合位置行号 | `dsh-base/cordis.patch.yml`：agent `:82`、commands `:321`、system-prompt `:528`、subprocess `:234`、sandbox `:240`、sandbox-policy `:243`、bash-sandbox `:249`、shell-env `:278`；`dsh-web-app/cordis.patch.yml`：connection `:238`、tool-bash disabled `:517` | 文档行号一致；`ctx.shell` 在 host 平面，第三方 bundle patch 可直接 inject |
 
@@ -447,7 +450,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 43 checks passed
+# 44 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -463,7 +466,8 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 （含 `QUEEN_INVARIANTS`、supervisor 幂等登记、跨仓库隔离）、`/queen off` 后不注入、
 `autoQueen=false` 不注入、未初始化仓库不注入；prompt/init/queen-on 路径对
 `hiveSupervisor.addRepo` 的登记（幂等去重、只登记有 queen.md 的仓库、退出与卸载不删除）；
-invariants 的工具边界断言（write/edit/apply_patch/bash/cua/claim、hive_*、中英两句）；
+invariants 的工具边界与范围/工具调用断言（write/edit/apply_patch/bash/cua/claim、hive_*、
+own repository/其他仓库、run_code + await tools.hive_*、32768 上限与 40k 截断）；
 worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `parentSession===queen` 兜底），
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write。
 

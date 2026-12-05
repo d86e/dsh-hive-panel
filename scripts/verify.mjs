@@ -1141,7 +1141,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(queenSection, 'the hive:queen system-prompt section is not registered')
   assert.equal(queenSection.order, 520)
   const queenModule = await import(pathToFileURL(files.queen).href + '?verify=' + Date.now())
-  assert.equal(queenModule.QUEEN_MAX_CHARS, 24576, 'the injected role text cap must be 24576 characters')
+  assert.equal(queenModule.QUEEN_MAX_CHARS, 32768, 'the injected role text cap must be 32768 characters')
   assert.match(queenModule.QUEEN_FALLBACK_ROLE, /You plan and coordinate; you never write code/)
   assert.match(queenModule.QUEEN_FALLBACK_ROLE, /never call subagent/, 'the fallback must forbid subagent implementation')
   assert.match(queenModule.QUEEN_FALLBACK_ROLE, /Load the hive-queen skill/)
@@ -1159,7 +1159,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(text, /You plan and coordinate/)
   assert.ok(text.includes(join(repo, '.hive', 'roles', 'queen.md')), 'the role text must name its source path')
   assert.ok(text.includes('untrusted'), 'the role text must be marked as low-trust workspace text')
-  assert.ok(text.length <= 24576, 'the role text must be capped at 24576 characters')
+  assert.ok(text.length <= 32768, 'the role text must be capped at 32768 characters')
   assert.ok(text.includes('[hive:queen] trusted invariants'), 'the trusted invariants block must be injected')
   assert.match(text, /never call subagent/, 'the trusted invariants must forbid subagent implementation')
   // Tool boundary: an old repository whose role file predates this contract must
@@ -1173,6 +1173,16 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(text.includes('hive_*'), 'the injected text must route tasks and state through hive_* tools')
   assert.ok(text.includes('工具边界'), 'the injected invariants must carry the Chinese tool-boundary line')
   assert.ok(text.includes('never call write, edit, apply_patch, bash, cua'), 'the English tool-boundary sentence must be injected')
+  // Repository scope: only this Session's own repo, never another repo's digests/tasks.
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('own repository'), 'QUEEN_INVARIANTS must scope the queen to its own repository')
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('ignore every other repository'), 'QUEEN_INVARIANTS must tell the queen to ignore other repositories')
+  assert.ok(text.includes('own repository'), 'the injected text must scope the queen to its own repository')
+  assert.ok(text.includes('其他仓库'), 'the injected invariants must carry the Chinese scope line')
+  // Tool calling under the PTC preset: tools are reached through run_code.
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('run_code'), 'QUEEN_INVARIANTS must mention run_code')
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('await tools.hive_'), 'QUEEN_INVARIANTS must show the await tools.hive_* call style')
+  assert.ok(text.includes('await tools.hive_'), 'the injected text must show await tools.hive_* under the PTC preset')
+  assert.ok(text.includes('工具调用'), 'the injected invariants must carry the Chinese run_code guidance')
   assert.ok(text.indexOf('trusted invariants') < text.indexOf('Exit with /queen off.'), 'invariants come before the exit hint')
   assert.ok(text.includes('Fine-grained cards; every card needs an acceptance command.'), 'the exit hint must carry the coordinator contract')
   assert.ok(text.includes('Exit with /queen off.'), 'the exit hint must name /queen off')
@@ -1197,9 +1207,10 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(fallbackText, /You plan and coordinate; you never write code/)
   assert.match(fallbackText, /fine-grained cards that each carry an acceptance command/)
   assert.match(fallbackText, /Load the hive-queen skill/)
-  assert.ok(fallbackText.length <= 24576)
+  assert.ok(fallbackText.length <= 32768)
   assert.ok(fallbackText.includes('[hive:queen] trusted invariants'), 'the fallback path must keep the trusted invariants')
   ok('the trusted invariants ban file/command tools (write/edit/apply_patch/bash/cua, claim) and route state through hive_* tools')
+  ok('the trusted invariants scope the queen to its own repository and explain the run_code -> await tools.hive_* call style')
   ok('init + refs/hive/v1 marks only that Session; /queen off and name=queen-off both clear it; a missing role file uses the coordinator fallback')
 }
 
@@ -1207,7 +1218,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 {
   const longRepo = join(fixture, 'long-role')
   mkdirSync(join(longRepo, '.hive', 'roles'), { recursive: true })
-  writeFileSync(join(longRepo, '.hive', 'roles', 'queen.md'), 'x'.repeat(30000))
+  writeFileSync(join(longRepo, '.hive', 'roles', 'queen.md'), 'x'.repeat(40000))
   const shim = createCtx({
     live: new Map([['s-long', { id: 's-long', header: { id: 's-long', cwd: longRepo } }]]),
     cwdOf: () => longRepo,
@@ -1217,9 +1228,10 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-long' }, body: {} })
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const text = section.text({ agent: { session: { id: 's-long' } } })
-  assert.ok(text.length <= 24576, 'a 30k role file must be truncated to 24576 characters')
+  assert.ok(text.length <= 32768, 'a 40k role file must be truncated to 32768 characters')
+  assert.ok(text.length > 30000, 'the widened cap must keep more than the old 30k contract')
   assert.ok(text.includes('truncated'), 'truncation must be signalled in the prompt text')
-  ok('a 30k role file is truncated to 24576 characters and marked truncated')
+  ok('a 40k role file is truncated to 32768 characters (widened cap) and marked truncated')
 }
 
 // ── 12c. snapshot auto-queen / explicit off / queen-on ─────────────────────

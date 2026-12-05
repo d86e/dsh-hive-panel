@@ -362,7 +362,7 @@ assembly (see Activation 1), renders role + invariants for the marked Session an
 string for every other Session. It does not enter the conversation history.
 
 Role text: `<cwd>/.hive/roles/queen.md`, prefixed with an "untrusted role file" label
-naming the absolute source path, capped at 24576 characters and marked `[truncated]`
+naming the absolute source path, capped at 32768 characters and marked `[truncated]`
 when cut; a built-in fallback is labelled when the file is missing. Between the label and the
 workspace body the plugin always injects a **trusted invariants** block (`QUEEN_INVARIANTS`):
 never call `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to implement;
@@ -371,6 +371,12 @@ command-executing tool; tasks and state use only `hive_*` tools; `claim`/`done`/
 worker actions the queen must not call; implementation is delegated to the supervisor. The
 tool-boundary sentence is injected in English and Chinese, so a repository initialised by an
 older `hive init` (whose role file predates this contract) gets it without re-running init.
+Two more invariants ride the same block: **scope** (act only on this repository's summaries,
+tasks, anomalies and worker Sessions; ignore every other repository) and **tool calling under
+the PTC preset** (the Hive tools may not be exposed directly — call them inside `run_code`
+as `await tools.hive_*`, e.g. `await tools.hive_tasks({ action: "list" })`; not seeing a
+directly exposed tool does not mean the tool is missing). Both are injected in English and
+Chinese as well.
 Goals become Hive tasks and the supervisor dispatches them; discussion creates tasks only when
 the human asks to execute. The block is plugin-owned and cannot be overridden by the workspace file.
 The fallback and the exit hint both carry the coordinator contract (fine-grained tasks,

@@ -281,11 +281,14 @@ supervisor registration happens on the same first assembly.
   `false` when you only need to watch.
 - The queen role text comes from `<repo>/.hive/roles/queen.md` and is treated as
   low-trust input: it is labelled as untrusted, has a built-in coordinator fallback and is
-  capped at 24576 characters. A plugin-owned **trusted invariants** block is always injected
+  capped at 32768 characters. A plugin-owned **trusted invariants** block is always injected
   above it (never call `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to
   implement; never call `write`/`edit`/`apply_patch`/`bash`/`cua` or any file-mutating or
   command-executing tool; tasks and state use only `hive_*` tools; `claim`/`done`/`fail` are
-  worker actions the queen must not call; implementation is delegated to the supervisor). The
+  worker actions the queen must not call; implementation is delegated to the supervisor). It
+  also scopes the queen to its own repository (other repositories' digests/tasks are ignored)
+  and explains that under the PTC preset the Hive tools are reached inside `run_code` with
+  `await tools.hive_*`, not by assuming the tools are missing. The
   Card-worker Sessions are never injected or registered as the queen (the supervisor's
   `isWorkerSession(sessionId)`, or the parent/queen and subagent header markers), so they keep
   their normal write/edit/bash tools. The tool-boundary sentence is injected in English and
