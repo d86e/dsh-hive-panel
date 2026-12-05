@@ -303,6 +303,12 @@ supervisor registration happens on the same first assembly.
   Chinese, so an older `hive init` role file
   gets it without re-running init. Goals become Hive tasks; discussion creates tasks only when
   asked to execute, so a stale or custom workspace role file cannot remove the boundary.
+- Contract refresh is per repository and on use: when a Session becomes queen, the plugin
+  compares that repo's `<repo>/.hive/contract.json` with its built-in `CONTRACT_VERSION`.
+  Only for an already-initialised repo whose marker is missing/older, it runs `hive init
+  --force` once (through `ctx.shell`, configured `bins.hive`) and writes `{ version,
+  updatedAt }`. The same version never runs again; a failed refresh is logged and only
+  surfaces as snapshot `contract.status`/`error` — it never blocks the queen and adds no UI.
 - If you expose DSH Web beyond your machine, add authentication or a reverse proxy at the
   DSH layer first.
 

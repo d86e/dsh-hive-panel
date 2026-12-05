@@ -165,12 +165,16 @@ interface ConnectionFetchRoute {
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, roles }` |
+| `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, contract, roles }` |
 | `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, autoQueen, actions: string[], repo }` |
 | `POST /api/hive?op=action&name=<name>&sessionId=<id>`（JSON body） | 动作结果 `{ ok, code, stdout, stderr }` |
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
+- **契约版本字段**：快照 `contract` = `{ version, repoVersion, status, error }`，记录插件内置
+  `CONTRACT_VERSION` 与 `<cwd>/.hive/contract.json` 的差异；女王激活时若 marker 缺失/低于当前版本，
+  对已初始化仓库执行一次 `hive init --force`（`ctx.shell` + 配置 `bins.hive`，固定 argv），成功写
+  `{ version, updatedAt }`；失败只记日志并保留 `status:'failed'`+`error`，不阻塞、不弹 UI。
 - **仓库绑定（逐层隔离）**：任何请求只认 `sessionId` → 该会话 cwd；`repo`/`repoPath`/`cwd`
   查询或 body 参数只有解析后等于该 cwd 才接受（客户端可回显 snapshot 的 `repo`），其他值
   （含 `..` 逃逸）在 spawn 前返回 `hive/foreign-repo`：snapshot/actions 是 error JSON，动作进入
@@ -293,6 +297,10 @@ token（PATH 名或绝对路径）。
 `hive/unknown-action`。
 
 ## 6. 女王激活（`lib/queen.js`）
+
+激活（prompt/snapshot/init/queen-on）同时由 plugin contract refresher 检查仓库契约版本：仅已初始化
+仓库参与，`.hive/contract.json` 缺失/损坏/低于内置 `CONTRACT_VERSION` 时执行一次 `hive init --force`
+（每仓库每宿主进程一次）；成功写 marker，失败只记日志 + 快照 `contract.status="failed"`，不阻塞、无 UI。
 
 - **与面板解耦的自动注入（默认）**：`hive:queen` system-prompt section 每次
   `ctx.systemPrompt.assemble()` 都会带着该会话的 `agent` 求值。若会话未激活、未被
@@ -460,7 +468,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 49 checks passed
+# 51 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -482,7 +490,7 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
 跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
 被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
-`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；invariants 的任务命名规则断言
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、invariants 的任务命名规则断言
 （result-only、40 字符上限、无仓库/阶段前缀与编号、`ai/A5` 反例）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。

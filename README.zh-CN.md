@@ -207,6 +207,11 @@ DSH 宿主进程
 - 仓库隔离逐层生效：快照/动作只认 `sessionId` 对应会话的 cwd，`repo`/`repoPath`/`cwd` 参数只允许回显该根目录，其他仓库在执行前返回 `hive/foreign-repo`（面板 toast 显示原因）；女王注入文本会写明「你只能操作根目录为 <绝对 cwd> 的这一个仓库」；supervisor 拒绝女王跨仓 `hive_*` 调用时，面板用 toast 和 supervisor tooltip 显示被拒的 tool、请求仓库与允许的 cwd。
 - 要把 DSH Web 暴露到本机之外，先在 DSH 层做认证或反向代理。
 
+- 契约刷新按仓库、按使用触发：女王**下一次激活**时比较该仓库 `.hive/contract.json` 与插件内置
+  `CONTRACT_VERSION`；仅对已初始化且 marker 缺失/更旧的仓库执行一次 `hive init --force`（经
+  `ctx.shell` + 配置的 `bins.hive`）并写 `{ version, updatedAt }`，同版本不再执行；失败只记日志并留在
+  快照 `contract.status`/`error`，不阻塞、不新增界面。
+
 ## 开发
 
 ```bash

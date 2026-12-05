@@ -27,7 +27,7 @@
   "scripts": {
     "test": "npm run check",
     "verify": "node scripts/verify.mjs",
-    "check": "node --check lib/index.js && node --check lib/queen.js && node --check lib/client.js && node scripts/verify.mjs"
+    "check": "node --check lib/index.js && node --check lib/queen.js && node --check lib/contract.js && node --check lib/client.js && node scripts/verify.mjs"
   },
   "keywords": [
     "dsh",

@@ -96,6 +96,7 @@ has exactly these top-level fields:
   "events": [],
   "writable": false,
   "queen": { "active": true, "source": "auto", "repo": "/abs/repo" },
+  "contract": { "version": 1, "repoVersion": 1, "status": "current", "error": null },
   "roles": {
     "list": [
       { "name": "coder", "adapter": null, "model": null, "prompt": ".hive/roles/coder.md", "promptExists": true, "limit": 2 }
@@ -133,6 +134,12 @@ has exactly these top-level fields:
   so consumers can distinguish "nobody is working" from "the board CLI did not run".
 - `events` — the newest 80 lines of `<cwd>/.hive/events.jsonl`, newest first.
 - `writable` — the plugin configuration (`false` by default).
+- `contract` — repository contract tracking for plugin upgrades: `{ version, repoVersion,
+  status, error }`. `version` is the plugin's `CONTRACT_VERSION`, `repoVersion` is what
+  `<cwd>/.hive/contract.json` records (null when absent), and `status` is `unknown` |
+  `current` | `refreshing` | `failed` | `skipped`; `error` carries the failed
+  `hive init --force` diagnostic. This is a diagnostic field only: no prompt or action fails
+  because of it, and there is no UI element for it.
 - `queen` — current host-memory queen mode for this Session: `active` is a boolean,
   `source` is `"auto"` (snapshot auto-activation), `"manual"` (`init`, `queen-on`,
   `/queen on`) or `null` (inactive), and `repo` repeats the resolved Session cwd.
@@ -401,6 +408,24 @@ Goals become Hive tasks and the supervisor dispatches them; discussion creates t
 the human asks to execute. The block is plugin-owned and cannot be overridden by the workspace file.
 The fallback and the exit hint both carry the coordinator contract (fine-grained tasks,
 acceptance commands, supervise/review/report, `hive-queen` skill) and never grant code-writing.
+
+### 8.1 Contract refresh after a plugin upgrade
+
+The plugin ships a contract generation (`CONTRACT_VERSION`, currently 1, independent of
+the npm version). Every queen activation (prompt, snapshot, `init`, `queen-on`) also
+checks `<cwd>/.hive/contract.json` (`{ version, updatedAt }`):
+
+- only already-initialised repositories (refs or the `.hive/` markers) are considered;
+- a missing, unreadable or malformed marker counts as an old version;
+- when the recorded version is lower than `CONTRACT_VERSION`, the host runs
+  `hive init --force` once per repository per host process, through `ctx.shell` with the
+  configured `bins.hive` (fixed argv, no browser input, Session sandbox policy);
+- success writes `{ version, updatedAt }`; failure is logged and never thrown into prompt
+  assembly or an action — it only surfaces as snapshot `contract.status = "failed"` with
+  `contract.error` (no prompt dialog, no toast, no new UI element);
+- a current marker is skipped, and an explicit `init` action records the marker directly
+  instead of running a second `hive init --force`; a failed refresh is not retried until
+  the host process restarts.
 
 ## 9. Security invariants
 

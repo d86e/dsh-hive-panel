@@ -44,9 +44,10 @@ function ok(name, detail = '') {
 const files = {
   host: join(root, 'lib', 'index.js'),
   queen: join(root, 'lib', 'queen.js'),
+  contract: join(root, 'lib', 'contract.js'),
   client: join(root, 'lib', 'client.js'),
 }
-const fileLabels = { host: 'lib/index.js', queen: 'lib/queen.js', client: 'lib/client.js' }
+const fileLabels = { host: 'lib/index.js', queen: 'lib/queen.js', contract: 'lib/contract.js', client: 'lib/client.js' }
 
 // ── 1. syntax gates ─────────────────────────────────────────────────────────
 for (const [label, file] of Object.entries(files)) {
@@ -240,6 +241,7 @@ const fixture = mkdtempSync(join(os.tmpdir(), 'dsh-hive-panel-'))
 const repo = join(fixture, 'repo')
 mkdirSync(join(repo, '.hive', 'roles'), { recursive: true })
 writeFileSync(join(repo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code. Split work into fine-grained cards.\n')
+writeFileSync(join(repo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
 writeFileSync(join(repo, '.hive', 'events.jsonl'), '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}\n{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}\n')
 writeFileSync(join(repo, '.hive', 'limits.json'), JSON.stringify({ coder: 2, tester: 0 }))
 const other = join(fixture, 'other')
@@ -247,6 +249,7 @@ mkdirSync(other, { recursive: true })
 const repoB = join(fixture, 'repo-b')
 mkdirSync(join(repoB, '.hive', 'roles'), { recursive: true })
 writeFileSync(join(repoB, '.hive', 'roles', 'queen.md'), '# Queen B\n\nYou plan, you do not code (repo B).\n')
+writeFileSync(join(repoB, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
 
 function defaultShellResult(spec) {
   const command = spec.command
@@ -393,10 +396,11 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(outcome.body.stats.total, 1)
   assert.equal(outcome.body.events.length, 2)
   assert.equal(outcome.body.events[0].kind, 'task_done', 'events must be newest-first')
-  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'boardError', 'tasks', 'stats', 'events', 'writable', 'queen', 'roles']) {
+  for (const key of ['at', 'repo', 'initialised', 'mode', 'board', 'boardError', 'tasks', 'stats', 'events', 'writable', 'queen', 'contract', 'roles']) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
-  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'eventKinds', 'eventTotal', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'contract', 'eventKinds', 'eventTotal', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
+  assert.deepEqual(outcome.body.contract, { version: host.CONTRACT_VERSION, repoVersion: 1, status: 'current', error: null })
   assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
   assert.deepEqual(outcome.body.roles, {
     list: [
@@ -1233,6 +1237,109 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   ok('cross-repository query/body parameters are rejected with hive/foreign-repo and the reason reaches the panel')
 }
 
+// ── 11i. plugin-upgrade contract refresh (hive init --force) ───────────────
+{
+  function makeContractRepo(name, marker) {
+    const dir = join(fixture, name)
+    mkdirSync(join(dir, '.hive', 'roles'), { recursive: true })
+    writeFileSync(join(dir, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
+    if (marker !== undefined) writeFileSync(join(dir, '.hive', 'contract.json'), marker)
+    return dir
+  }
+  const waitFor = async (predicate, label) => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (predicate()) return
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    assert.fail('timed out waiting for ' + label)
+  }
+
+  // (a) an old marker triggers exactly one init --force and records the current version.
+  const staleRepo = makeContractRepo('contract-stale', JSON.stringify({ version: 0, updatedAt: '2020-01-01T00:00:00.000Z' }) + '\n')
+  const initCommands = []
+  const freshShell = spec => {
+    if (spec.command.includes("'init'") && spec.command.includes("'--force'")) {
+      initCommands.push(spec.command)
+      return { exitCode: 0, stdout: 'initialised\n' }
+    }
+    return defaultShellResult(spec)
+  }
+  const staleShim = createCtx({
+    live: new Map([['s-contract', { id: 's-contract', header: { id: 's-contract', cwd: staleRepo } }]]),
+    cwdOf: () => staleRepo,
+    shell: freshShell,
+  })
+  host.apply(staleShim.ctx, {})
+  const staleSection = staleShim.sections.find(entry => entry.name === 'hive:queen')
+  assert.match(staleSection.text({ agent: { session: { id: 's-contract' } } }), /You plan and coordinate/)
+  await waitFor(() => host.readContractVersion(staleRepo) === host.CONTRACT_VERSION, 'the refreshed marker')
+  assert.equal(initCommands.length, 1, 'an old contract must trigger exactly one hive init --force')
+  assert.equal(initCommands[0], "'hive' 'init' '--force'", 'the refresh uses the configured bins.hive argv')
+  const staleMarker = JSON.parse(await readFile(join(staleRepo, '.hive', 'contract.json'), 'utf8'))
+  assert.equal(staleMarker.version, host.CONTRACT_VERSION)
+  assert.equal(typeof staleMarker.updatedAt, 'string')
+  const staleSnap = await call(staleShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-contract' } })
+  assert.deepEqual(staleSnap.body.contract, { version: host.CONTRACT_VERSION, repoVersion: host.CONTRACT_VERSION, status: 'current', error: null })
+  assert.equal(initCommands.length, 1, 'the same version must not refresh a second time')
+
+  // (b) a current marker never runs init.
+  const currentRepo = makeContractRepo('contract-current', JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  const currentInits = []
+  const currentShim = createCtx({
+    live: new Map([['s-current', { id: 's-current', header: { id: 's-current', cwd: currentRepo } }]]),
+    cwdOf: () => currentRepo,
+    shell: spec => { if (spec.command.includes("'init'")) { currentInits.push(spec.command); return { exitCode: 0, stdout: '' } } return defaultShellResult(spec) },
+  })
+  host.apply(currentShim.ctx, {})
+  currentShim.sections.find(entry => entry.name === 'hive:queen').text({ agent: { session: { id: 's-current' } } })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.deepEqual(currentInits, [], 'a current contract must not run hive init again')
+
+  // (c) an uninitialised repo is never refreshed.
+  const plainInits = []
+  const plainShim = createCtx({
+    live: new Map([['s-plain-contract', { id: 's-plain-contract', header: { id: 's-plain-contract', cwd: other } }]]),
+    cwdOf: () => other,
+    shell: spec => { if (spec.command.includes("'init'")) { plainInits.push(spec.command); return { exitCode: 0, stdout: '' } } return defaultShellResult(spec) },
+  })
+  host.apply(plainShim.ctx, { writable: true })
+  await call(plainShim.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-plain-contract' }, body: {} })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.deepEqual(plainInits, [], 'an uninitialised repository must never be re-initialised')
+
+  // (d) a failed refresh is reported in status, not blocking.
+  const failRepo = makeContractRepo('contract-fail', JSON.stringify({ version: 0 }) + '\n')
+  const failInits = []
+  const failShim = createCtx({
+    live: new Map([['s-fail', { id: 's-fail', header: { id: 's-fail', cwd: failRepo } }]]),
+    cwdOf: () => failRepo,
+    shell: spec => { if (spec.command.includes("'init'")) { failInits.push(spec.command); return { exitCode: 1, stderr: 'init exploded\n' } } return defaultShellResult(spec) },
+  })
+  host.apply(failShim.ctx, {})
+  const failSection = failShim.sections.find(entry => entry.name === 'hive:queen')
+  assert.match(failSection.text({ agent: { session: { id: 's-fail' } } }), /You plan and coordinate/, 'a failed refresh must not block the queen contract')
+  await waitFor(() => failInits.length === 1, 'the failed refresh attempt')
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.equal(failInits.length, 1, 'a failed refresh is attempted once per process')
+  const failSnap = await call(failShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-fail' } })
+  assert.equal(failSnap.body.contract.status, 'failed')
+  assert.match(failSnap.body.contract.error, /init exploded/)
+  assert.equal(host.readContractVersion(failRepo), 0, 'a failed refresh must not rewrite the marker')
+
+  // (e) a malformed marker counts as an old version and is replaced.
+  const badRepo = makeContractRepo('contract-bad-marker', '{not json')
+  const badInits = []
+  const badShim = createCtx({
+    live: new Map([['s-bad-contract', { id: 's-bad-contract', header: { id: 's-bad-contract', cwd: badRepo } }]]),
+    cwdOf: () => badRepo,
+    shell: spec => { if (spec.command.includes("'init'")) { badInits.push(spec.command); return { exitCode: 0, stdout: '' } } return defaultShellResult(spec) },
+  })
+  host.apply(badShim.ctx, {})
+  badShim.sections.find(entry => entry.name === 'hive:queen').text({ agent: { session: { id: 's-bad-contract' } } })
+  await waitFor(() => host.readContractVersion(badRepo) === host.CONTRACT_VERSION, 'the repaired marker')
+  assert.equal(badInits.length, 1, 'a malformed marker must be treated as an old version')
+  ok('plugin-upgrade contracts refresh once: old/malformed markers run hive init --force and write the marker; current/uninitialised/failing repos are skipped or reported in status')
+}
 // ── 12. queen activation / scope / exit ─────────────────────────────────────
 {
   const shim = createCtx({
