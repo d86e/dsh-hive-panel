@@ -385,7 +385,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   const text = await response.text()
   let parsed = null
   try { parsed = text === '' ? null : JSON.parse(text) } catch { parsed = text }
-  return { status: response.status, body: parsed }
+  return { status: response.status, body: parsed, contentType: response.headers.get('content-type') }
 }
 
 // ── 6. route registration + snapshot through ctx.shell ──────────────────────
@@ -715,6 +715,39 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(pageThree.body.total, 4, 'the incremental reader must keep cached rows and parse only appended bytes')
   assert.equal(pageThree.body.items[0].kind, 'task_done', 'the newest event leads the page')
   ok('event pages reuse a byte-offset tail cache: only appended bytes are parsed and earlier cached rows survive')
+  // Cursor robustness: empty/invalid/negative cursors start at the newest
+  // event (200 JSON), a cursor past the end returns an empty final page, and
+  // every response carries nextCursor/hasMore so the frontend can stop.
+  const emptyCursor = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: '' } })
+  assert.equal(emptyCursor.status, 200)
+  assert.match(emptyCursor.contentType, /application\/json/)
+  assert.equal(emptyCursor.body.items.length, 4, 'an empty cursor must return the newest page')
+  assert.equal(emptyCursor.body.nextCursor, 4)
+  assert.equal(emptyCursor.body.hasMore, false)
+  const invalidCursor = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 'not-a-number' } })
+  assert.equal(invalidCursor.status, 200, 'an invalid cursor must not 500/404')
+  assert.match(invalidCursor.contentType, /application\/json/)
+  assert.equal(invalidCursor.body.items.length, 4)
+  assert.equal(typeof invalidCursor.body.nextCursor, 'number')
+  assert.equal(invalidCursor.body.hasMore, false)
+  const negativeCursor = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: -3 } })
+  assert.equal(negativeCursor.status, 200)
+  assert.equal(negativeCursor.body.items.length, 4, 'a negative cursor is clamped to the newest page')
+  assert.equal(negativeCursor.body.nextCursor, 4)
+  const beyondCursor = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 9999 } })
+  assert.equal(beyondCursor.status, 200)
+  assert.deepEqual(beyondCursor.body.items, [], 'a cursor past the end returns an empty page')
+  assert.equal(beyondCursor.body.hasMore, false)
+  assert.equal(beyondCursor.body.nextCursor, 9999)
+  const infinityCursor = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 'Infinity' } })
+  assert.equal(infinityCursor.status, 200)
+  assert.equal(infinityCursor.body.nextCursor, 4, 'non-finite cursors must not leak Infinity/null')
+  const limited = await call(eventsRoute, { query: { sessionId: 's-perf', cursor: 0, limit: 2 } })
+  assert.equal(limited.status, 200)
+  assert.equal(limited.body.items.length, 2)
+  assert.equal(limited.body.hasMore, true, 'a partial page reports hasMore=true')
+  assert.equal(limited.body.nextCursor, 2)
+  ok('event pages always return JSON with nextCursor/hasMore: empty/invalid/negative cursors start at the newest page, a past-the-end cursor returns the empty final page')
 }
 // ── 6g. bin resolution: config -> PATH -> linked repo -> npx (probed once) ───
 {

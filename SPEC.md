@@ -64,7 +64,7 @@ Requests:
 | `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
 | `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, binSource:{ hive:'config'|'path'|'npx', … }, cached }` — light top-bar read, no lane/board payload |
 | `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `200 { items, total, cursor, hasMore, state, search }`; items never carry `lastRun` |
-| `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, hasMore, kind }`; newest-first, incremental |
+| `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, nextCursor, hasMore, kind }`; newest-first, incremental, always JSON |
 | `POST /api/action` with `{ op, ids?, before? }` | `200 { at, repo, op, ok, total, okCount, failedCount, results:[{ id, ok, error?, removed? }], backup?, eventWritten }`; per-id failures never abort the rest |
 | `POST ?op=action&name=<action>&sessionId=<id>` with a JSON body | `200` action envelope (§5) |
 | unknown `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
@@ -117,6 +117,11 @@ active DSH profile (`link:`/`file:` dependencies and `node_modules/.bin`) -> `np
 `events-prune`. When the probe conclusively found no PATH/linked executable, spawns go
 straight to npx instead of paying a failing PATH attempt on every call. The plan's source
 map is exposed as `/api/status` `binSource` (`config` | `path` | `npx`).
+**Event pages.** `/api/events` always answers `application/json`. An empty, missing,
+negative or non-numeric `cursor` is clamped to 0 and returns the newest page; a cursor
+past the end returns `{ items: [], hasMore: false }` instead of 404/500; non-finite
+cursors never leak `Infinity`/null. `nextCursor` equals the newest consumed offset and
+`hasMore` tells the frontend when to stop paging.
 ## 4. Snapshot
 
 The snapshot is assembled from fixed CLI reads and file reads in the Session cwd and always
