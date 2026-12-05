@@ -4,6 +4,28 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.12] - 2026-12-05
+
+### Fixed
+
+- **Repository isolation is enforced end to end.** The injected queen prompt gains a
+  dynamic repository-scope line naming the Session's absolute root (two Sessions in
+  different repositories receive different contracts), and every snapshot/action is
+  bound to the session cwd: a repo/repoPath/cwd parameter is accepted only when it
+  resolves to that same root, any other value (including a relative .. escape) is
+  rejected before execution with `hive/foreign-repo`. The UI reads the supervisor's
+  `crossRepoBlocked` / `lastCrossRepoBlocked` and shows a toast plus a tooltip line
+  naming the blocked tool, the requested repository and the only allowed cwd.
+- Two plugin-owned invariants are added: act only on summaries/tasks/anomalies/worker
+  Sessions of your own repository, and call the Hive tools inside `run_code` as
+  `await tools.hive_*` under the PTC preset. The role cap rises 24576 -> 32768 so the
+  growing contract no longer truncates the workspace role file.
+
+### Tests
+
+- 48 checks cover the per-repository injection, foreign-repo query/body rejection with
+  zero spawn, the panel-side rejection toast/tooltip (en + zh) and the 32768 role cap.
+
 ## [1.0.11] - 2026-12-05
 
 ### Changed
