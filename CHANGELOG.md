@@ -22,6 +22,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   neither-marker case, the immediate post-init transition and the client bundle's
   optimistic switch.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.1` on 2026-12-05.
+
 ## [1.0.0] - 2026-12-04
 
 ### Stable
