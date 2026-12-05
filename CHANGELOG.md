@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.8] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.4: card actions are single-flight (buttons
+  disabled while an action runs), a failure keeps the dialog open with the error, and
+  "not failed" results map to readable copy. Browser bundle rebuilt.
+
+### Tests
+
+- 41 checks pass, including the synced single-flight card actions and the rebuilt client.
+
 ## [1.0.7] - 2026-12-05
 
 ### Fixed
