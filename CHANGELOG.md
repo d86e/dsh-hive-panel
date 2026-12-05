@@ -12,6 +12,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.38] - 2026-12-06
+
+### Removed
+
+- Renderer re-synced from hive-panel 1.0.29: the agent count chip and its dialog,
+  their styles and tests are removed, together with the unused task search. Browser
+  bundle rebuilt.
+
+### Tests
+
+- 60 checks pass after the removals.
 ## [1.0.37] - 2026-12-06
 
 ### Removed
