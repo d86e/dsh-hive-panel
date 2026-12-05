@@ -18,6 +18,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 43 checks pass, including the worker Session skip and the unchanged queen paths.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.10` on 2026-12-05.
+
 ## [1.0.9] - 2026-12-05
 
 ### Fixed
