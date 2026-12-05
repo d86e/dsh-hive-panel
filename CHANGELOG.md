@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 43 checks pass, including the synced heartbeat states and the rebuilt client.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.11` on 2026-12-05.
+
 ## [1.0.10] - 2026-12-05
 
 ### Fixed
