@@ -213,6 +213,12 @@ appends a `panel_batch` audit event. `events-delete` rewrites events.jsonl atomi
 `.bak` backup; `events-prune` calls `hive-consensus events prune`. `tasks-move` is not
 implemented; read-only mounts reject batches.
 
+Executables are probed once at mount and cached: `config.bins` first, then the Hive
+environment overrides (`HIVE_BIN`, `HIVE_TASKS_BIN`, …), PATH, an absolute bin from a
+package linked into the DSH profile, and finally `npx`. If the probe found nothing, spawns
+skip the failing PATH attempt and go straight to npx; `/api/status` reports the source
+(`binSource: config|path|npx`). `hive-consensus` is a first-class bin for `events-prune`.
+
 Reads are split and cheap: `/api/status` paints the top bar (counts + supervisor summary,
 no lane rows) in well under 200ms, while `/api/tasks` and `/api/events` page independently.
 Identical parameters hit a 2-second host-memory cache, `/api/status` and `/api/tasks` share

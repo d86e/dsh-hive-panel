@@ -62,7 +62,7 @@ Requests:
 | --- | --- |
 | `GET ?op=snapshot&sessionId=<id>` | `200` snapshot object (§4) |
 | `GET ?op=actions&sessionId=<id>` | `200 { writable, autoQueen, actions, repo }` |
-| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, cached }` — light top-bar read, no lane/board payload |
+| `GET /api/status?sessionId=<id>` | `200 { at, repo, initialised, writable, queen, contract, counts:{ tasks:{ total, byState, byRole, warming }, events:{ total, kinds } }, supervisor:{ available, queens, waiting, repos }, binSource:{ hive:'config'|'path'|'npx', … }, cached }` — light top-bar read, no lane/board payload |
 | `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `200 { items, total, cursor, hasMore, state, search }`; items never carry `lastRun` |
 | `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `200 { items, total, cursor, hasMore, kind }`; newest-first, incremental |
 | `POST /api/action` with `{ op, ids?, before? }` | `200 { at, repo, op, ok, total, okCount, failedCount, results:[{ id, ok, error?, removed? }], backup?, eventWritten }`; per-id failures never abort the rest |
@@ -108,6 +108,15 @@ and every batch appends one `panel_batch` audit event. `tasks-move` is intention
 implemented. The route is bound to the Session cwd like every other read: `repo`/`repoPath`/
 `cwd` parameters naming another repository are rejected with `hive/foreign-repo` before any
 CLI runs, and a read-only mount returns `403 hive/read-only`.
+**Bin resolution.** At mount the host probes every logical executable once and caches
+the plan: `config.bins` (an explicit override, absolute or PATH name) -> the Hive CLI
+environment overrides (`HIVE_BIN`, `HIVE_TASKS_BIN`, `HIVE_RUN_BIN`, `MOC_BIN`,
+`HIVE_CONSENSUS_BIN`) -> PATH -> an absolute bin exposed by a package linked into the
+active DSH profile (`link:`/`file:` dependencies and `node_modules/.bin`) -> `npx -y -p
+<package> …`. `consensus` (`hive-consensus`) is a first-class bin, used by
+`events-prune`. When the probe conclusively found no PATH/linked executable, spawns go
+straight to npx instead of paying a failing PATH attempt on every call. The plan's source
+map is exposed as `/api/status` `binSource` (`config` | `path` | `npx`).
 ## 4. Snapshot
 
 The snapshot is assembled from fixed CLI reads and file reads in the Session cwd and always

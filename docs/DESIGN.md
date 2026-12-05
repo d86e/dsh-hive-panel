@@ -167,7 +167,7 @@ interface ConnectionFetchRoute {
 | --- | --- |
 | `GET /api/hive?op=snapshot&sessionId=<id>` | 快照 JSON，字段固定 `{ at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, contract, roles }` |
 | `GET /api/hive?op=actions&sessionId=<id>` | `{ writable, autoQueen, actions: string[], repo }` |
-| `GET /api/status?sessionId=<id>` | `{ at, repo, initialised, writable, queen, contract, counts:{tasks:{total,byState,byRole,warming},events:{total,kinds}}, supervisor:{available,queens,waiting,repos}, cached }`（轻量首屏；首请求 tasks 可 warming） |
+| `GET /api/status?sessionId=<id>` | `{ at, repo, initialised, writable, queen, contract, counts:{tasks:{total,byState,byRole,warming},events:{total,kinds}}, supervisor:{available,queens,waiting,repos}, binSource:{hive:'config'|'path'|'npx',…}, cached }`（轻量首屏；首请求 tasks 可 warming） |
 | `GET /api/tasks?sessionId=<id>&state=&cursor=&limit=` | `{ items, total, cursor, hasMore, state, search }`，items 不含 `lastRun` |
 | `GET /api/events?sessionId=<id>&cursor=&kind=&limit=` | `{ items, total, cursor, hasMore, kind }`，增量读取 |
 | `POST /api/action`（`{op, ids?, before?}`） | `{ at, repo, op, ok, total, okCount, failedCount, results:[{id,ok,error?,removed?}], backup?, eventWritten }`；逐条执行、部分失败不中断 |
@@ -180,6 +180,11 @@ interface ConnectionFetchRoute {
   原子替换；`events-prune` 调 `hive-consensus events prune --before <ISO>`。每个 id 独立 ok/error，
   部分失败不中断其余；每次批量追加一条 `panel_batch` 审计事件；跨仓参数 400 `hive/foreign-repo`，
   只读挂载 403 `hive/read-only`。`tasks-move` 不实现。
+- **可执行文件解析**：apply 时探测并缓存一次 `binSource`：`config.bins` → Hive 环境变量
+  （`HIVE_BIN`/`HIVE_TASKS_BIN`/`HIVE_RUN_BIN`/`MOC_BIN`/`HIVE_CONSENSUS_BIN`）→ PATH
+  → 当前 DSH profile 里 `link:`/`file:` 仓库暴露的绝对 bin（`node_modules/.bin`）→ `npx -y -p`。
+  `consensus` 是正式 bin（events-prune 使用）；探测确定缺失时直接走 npx，不再每次先付失败的 PATH
+  spawn；`/api/status` 的 `binSource` 标出 `config|path|npx`。
 - **首屏性能**：`/api/status` 只返回计数 + host 内存 supervisor 摘要（<200ms）；首请求不等待任何 CLI
   （marker 同步判 initialised，`counts.tasks` 返回 `total:null,warming:true`，后台 macrotask 预热；
   契约刷新同样延迟到 macrotask，绝不阻塞 status/snapshot）；`/api/tasks`、
@@ -488,7 +493,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 55 checks passed
+# 56 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -510,7 +515,7 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
 跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
 被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
-`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、批量写动作（tasks-rm 逐条执行 + 部分失败、events-delete 按键删除/原子重写/.bak 备份、events-prune 调 hive-consensus、panel_batch 审计事件、跨仓与只读拒绝）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、bin 解析（config 命中不探测、PATH 缺失 npx 标记、linked 绝对路径优先、consensus 一等 bin）、批量写动作（tasks-rm 逐条执行 + 部分失败、events-delete 按键删除/原子重写/.bak 备份、events-prune 调 hive-consensus、panel_batch 审计事件、跨仓与只读拒绝）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
 （result-only、40 字符上限、无仓库/阶段前缀与编号、`ai/A5` 反例）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。

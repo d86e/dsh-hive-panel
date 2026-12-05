@@ -28,7 +28,7 @@
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -248,6 +248,14 @@ writeFileSync(join(repo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and
 writeFileSync(join(repo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
 writeFileSync(join(repo, '.hive', 'events.jsonl'), '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}\n{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}\n')
 writeFileSync(join(repo, '.hive', 'limits.json'), JSON.stringify({ coder: 2, tester: 0 }))
+const fakeBin = join(fixture, 'fake-bin')
+mkdirSync(fakeBin, { recursive: true })
+for (const name of ['hive', 'hive-tasks', 'hive-run', 'moc', 'hive-consensus']) {
+  const file = join(fakeBin, name)
+  writeFileSync(file, '#!/bin/sh\nexit 0\n')
+  chmodSync(file, 0o755)
+}
+process.env.PATH = fakeBin + ':' + String(process.env.PATH ?? '')
 const other = join(fixture, 'other')
 mkdirSync(other, { recursive: true })
 const repoB = join(fixture, 'repo-b')
@@ -707,6 +715,87 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(pageThree.body.total, 4, 'the incremental reader must keep cached rows and parse only appended bytes')
   assert.equal(pageThree.body.items[0].kind, 'task_done', 'the newest event leads the page')
   ok('event pages reuse a byte-offset tail cache: only appended bytes are parsed and earlier cached rows survive')
+}
+// ── 6g. bin resolution: config -> PATH -> linked repo -> npx (probed once) ───
+{
+  // A configured bin is trusted without probing anything.
+  let probeCalls = 0
+  const configured = host.probeBinPlan({
+    keys: ['hive'],
+    configBins: { hive: '/opt/hive' },
+    pathValue: '',
+    profileDir: '',
+    isExecutable: () => { probeCalls += 1; return false },
+  })
+  assert.equal(configured.bins.hive, '/opt/hive')
+  assert.equal(configured.source.hive, 'config')
+  assert.equal(probeCalls, 0, 'a configured bin must not be probed')
+
+  // PATH missing and no linked package -> the source is explicitly npx.
+  const missing = host.probeBinPlan({ keys: ['hive', 'tasks', 'consensus'], configBins: {}, pathValue: '', profileDir: '', links: new Map() })
+  assert.equal(missing.source.hive, 'npx')
+  assert.equal(missing.source.tasks, 'npx')
+  assert.equal(missing.source.consensus, 'npx')
+
+  // PATH hit keeps the bare token (the shell resolves it) and reports `path`.
+  const onPath = host.probeBinPlan({
+    keys: ['hive'],
+    configBins: {},
+    pathValue: '/usr/bin',
+    profileDir: '',
+    links: new Map(),
+    isExecutable: file => file === join('/usr/bin', 'hive'),
+  })
+  assert.equal(onPath.bins.hive, 'hive')
+  assert.equal(onPath.source.hive, 'path')
+  assert.equal(onPath.paths.hive, join('/usr/bin', 'hive'))
+
+  // The Hive CLI env overrides (HIVE_BIN, ...) are explicit absolute paths and
+  // are treated like config (no PATH/npx probe for that bin).
+  const envPlan = host.probeBinPlan({
+    keys: ['hive', 'consensus'],
+    configBins: {},
+    pathValue: '',
+    profileDir: '',
+    links: new Map(),
+    env: { HIVE_BIN: '/opt/hive', HIVE_CONSENSUS_BIN: '/opt/hive-consensus' },
+    isExecutable: file => file === '/opt/hive' || file === '/opt/hive-consensus',
+  })
+  assert.equal(envPlan.bins.hive, '/opt/hive')
+  assert.equal(envPlan.bins.consensus, '/opt/hive-consensus')
+  assert.equal(envPlan.source.hive, 'config')
+  assert.equal(envPlan.source.consensus, 'config')
+
+  // A linked profile package's absolute bin is preferred over npx.
+  const linked = host.probeBinPlan({
+    keys: ['hive', 'consensus'],
+    configBins: {},
+    pathValue: '',
+    profileDir: '',
+    links: new Map([['hive', '/linked/hive/bin/hive.js'], ['hive-consensus', '/linked/hive/bin/hive-consensus.js']]),
+    isExecutable: file => file.startsWith('/linked/hive/bin/'),
+  })
+  assert.equal(linked.bins.hive, '/linked/hive/bin/hive.js')
+  assert.equal(linked.bins.consensus, '/linked/hive/bin/hive-consensus.js')
+  assert.equal(linked.source.hive, 'path')
+  assert.equal(linked.source.consensus, 'path')
+
+  // apply() exposes the probed sources on /api/status (config hits stay config).
+  const binShim = createCtx({
+    live: new Map([['s-bin', { id: 's-bin', header: { id: 's-bin', cwd: repo } }]]),
+    cwdOf: () => repo,
+  })
+  host.apply(binShim.ctx, { bins: { hive: '/opt/hive', tasks: '/opt/hive-tasks', consensus: '/opt/hive-consensus' } })
+  const binStatus = await call(binShim.routes.get('/api/status'), { query: { sessionId: 's-bin' } })
+  assert.equal(binStatus.body.binSource.hive, 'config')
+  assert.equal(binStatus.body.binSource.tasks, 'config')
+  assert.equal(binStatus.body.binSource.consensus, 'config')
+  const pathShim = createCtx({ live: new Map([['s-bin', { id: 's-bin', header: { id: 's-bin', cwd: repo } }]]), cwdOf: () => repo })
+  host.apply(pathShim.ctx, {})
+  const pathStatus = await call(pathShim.routes.get('/api/status'), { query: { sessionId: 's-bin' } })
+  assert.equal(pathStatus.body.binSource.hive, 'path', 'the fake PATH bin must be detected at startup')
+  assert.equal(pathStatus.body.binSource.consensus, 'path', 'consensus is part of the probed bin set')
+  ok('bin resolution probes config -> PATH -> linked absolute -> npx once; /api/status reports config|path|npx, and consensus is a first-class bin')
 }
 // ── 6f. batch mutations (/api/action) ──────────────────────────────────────
 {
@@ -1810,7 +1899,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 
 // ── 14. PATH -> npx fallback for the default Hive binaries ─────────────────
 {
-  assert.deepEqual(host.DEFAULT_BINS, { hive: 'hive', tasks: 'hive-tasks', run: 'hive-run', moc: 'moc' })
+  assert.deepEqual(host.DEFAULT_BINS, { hive: 'hive', tasks: 'hive-tasks', run: 'hive-run', moc: 'moc', consensus: 'hive-consensus' })
   assert.deepEqual(
     host.npxInvocation('tasks', ['list', '--json']),
     ['-y', '-p', 'hive-tasks', 'hive-tasks', 'list', '--json'],

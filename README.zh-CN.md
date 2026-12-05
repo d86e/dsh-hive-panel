@@ -168,6 +168,11 @@ DSH 宿主进程
 
 面板的 host 半不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`；浏览器半只在 `localStorage` 里记「女王提示已关闭」。
 
+可执行文件在挂载时探测一次并缓存：`config.bins` → Hive 环境变量（`HIVE_BIN`/`HIVE_TASKS_BIN` 等）→
+PATH → DSH profile 中 `link:`/`file:` 仓库暴露的绝对 bin → `npx`；探测确认缺失时直接走 npx，不再每次
+先付失败 PATH spawn 的代价；`/api/status` 的 `binSource` 标出 `config|path|npx`；`hive-consensus`
+是一等 bin（events-prune 使用）。
+
 批量写动作走一个 host 路由：`POST /api/action` 接受 `{op, ids}`（`tasks-rm`/`events-delete`）或
 `{op:'events-prune', before}`；每个 id 逐条执行并返回 `{id, ok, error?}`，部分失败不影响其余，
 每次批量追加一条 `panel_batch` 审计事件；`events-delete` 原子重写 events.jsonl 并保留 `.bak` 备份，
