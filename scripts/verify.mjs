@@ -97,13 +97,17 @@ assert.ok(clientSource.includes("'/api/status'"), 'the client bundle never point
 assert.ok(clientSource.includes("'/api/tasks'"), 'the client bundle never points at the split tasks route')
 assert.ok(clientSource.includes("'/api/events'"), 'the client bundle never points at the split events route')
 assert.ok(clientSource.includes('statusUrl'), 'the client bundle never forwards a status URL')
-assert.ok(clientSource.includes('supervisorInlinePause'), 'the panel never renders a supervisor pause button')
+assert.ok(clientSource.includes('supervisorInlineToggle'), 'the panel must render one supervisor toggle button')
+assert.equal(clientSource.includes('supervisorInlinePause'), false, 'a second supervisor pause button must not exist')
+assert.equal(clientSource.includes('hive-supervisor-inline-pause'), false, 'the duplicate pause button class must be gone')
+assert.ok(clientSource.includes('data-next-action'), 'the single toggle must publish its next action')
 assert.ok(clientSource.includes('pauseSupervisor'), 'the panel pause button never calls supervisor pause')
 assert.ok(clientSource.includes('supervisor.pauseFailed'), 'a failed supervisor pause never shows a reason')
 assert.ok(clientSource.includes('queen.exited'), 'the panel never announces that queen mode is off')
 assert.equal(clientSource.includes('/hive-panel/api'), false, 'the retired proxy prefix is still in the bundle')
 assert.equal(clientSource.includes('7717'), false, 'the retired 7717 upstream is still in the bundle')
 ok('client bundle uses /api/hive and forwards the Session id')
+ok('the renderer owns one supervisor toggle; the host emits no button definitions')
 ok('the init success path switches the panel to the board immediately')
 ok('the panel surfaces supervisor cross-repository rejections with their reason')
 
@@ -419,6 +423,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   }
   assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'contract', 'eventKinds', 'eventTotal', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
   assert.deepEqual(outcome.body.contract, { version: host.CONTRACT_VERSION, repoVersion: 1, status: 'current', error: null })
+  for (const field of ['buttons', 'supervisorActions', 'actions', 'pauseAction', 'resumeAction']) {
+    assert.equal(Object.hasOwn(outcome.body, field), false, 'the host must not emit button/action definitions: ' + field)
+  }
   assert.deepEqual(outcome.body.queen, { active: true, source: 'auto', repo }, 'an initialised repo must auto-enter queen mode from the snapshot')
   assert.deepEqual(outcome.body.roles, {
     list: [
@@ -652,6 +659,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(settledStatus.body.counts.tasks.total, 1)
   assert.equal(Object.hasOwn(firstStatus.body, 'tasks'), false, 'status must not carry lane rows')
   assert.equal(Object.hasOwn(firstStatus.body, 'events'), false, 'status must not carry event rows')
+  assert.equal(Object.hasOwn(firstStatus.body, 'buttons'), false, 'status must not carry button definitions')
+  assert.equal(Object.hasOwn(firstStatus.body, 'actions'), false, 'status must not carry action definitions')
   assert.equal(perfCommands.length > commandsAfterStatusBase, true, 'the warmup runs the tasks CLI in the background')
   const commandsAfterStatus = perfCommands.length
   const cachedStatus = await call(statusRoute, { query: { sessionId: 's-perf' } })
@@ -1042,6 +1051,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(catalog.body.actions.includes('roles-remove'))
   assert.ok(catalog.body.actions.includes('remove'))
   assert.equal(catalog.body.actions.length, 20)
+  for (const name of ['pause', 'resume', 'supervisor-pause', 'supervisor-pause-button']) {
+    assert.equal(catalog.body.actions.includes(name), false, 'the host action catalog must not define supervisor buttons: ' + name)
+  }
   const unknown = await call(route, { query: { op: 'nope', sessionId: 's-live' } })
   assert.equal(unknown.status, 400)
   assert.equal(unknown.body.error.code, 'hive/unknown-op')

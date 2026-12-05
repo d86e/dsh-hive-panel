@@ -43,7 +43,7 @@ the Hive CLI writes them.
 | **Task actions** | Claim, complete, fail, retry and delete a task from its details; create tasks, ask the Queen for a task plan and pause or resume claiming from the toolbar |
 | **Task details** | ID, role, state and file scope, plus the last run: output, the **Also writing** overlap announcements and the lessons read. **Open agent chat** jumps to that worker's conversation when DSH can navigate to it |
 | **Settings** | The toolbar gear opens per-role concurrency limits (0–999, 0 pauses the role; needs `dsh-hive-runner`) and role management (add a role with adapter, model and responsibilities; delete a role) |
-| **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count, and **Resume** while paused. A repository that becomes the queen is added to the supervisor automatically, so it starts dispatching even when it is not listed in the runner's `repos` config |
+| **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count and one **Pause/Resume** toggle (the host emits no button definitions). A repository that becomes the queen is added to the supervisor automatically, so it starts dispatching even when it is not listed in the runner's `repos` config |
 | **Read-only by default** | Watching the board is safe out of the box; mutations (including settings writes) are opt-in |
 
 ## Compatibility
@@ -154,7 +154,7 @@ restarts with `dsh web` instead of the desktop app.
    run and the actions available for its state. The gear opens **Settings**: per-role
    concurrency limits (with `dsh-hive-runner` installed) and adding or deleting roles.
    If `dsh-hive-runner` is installed, the toolbar also shows this repository's supervisor
-   state and a **Resume** button while it is paused.
+   state and a single **Pause/Resume** toggle.
 6. `/queen off` returns the Session to normal coding; the Hive view keeps working.
 
 ## Configuration

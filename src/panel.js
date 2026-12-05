@@ -4304,21 +4304,21 @@ export function mount(root, options = {}) {
   const supervisorInlineLabel = element(doc, "span", "hive-supervisor-inline-label", translate("supervisor.label"));
   const supervisorInlineSep = element(doc, "span", "hive-supervisor-inline-sep", "·");
   const supervisorInlineState = element(doc, "span", "hive-supervisor-inline-state", "");
-  const supervisorInlinePause = element(doc, "button", "hive-btn hive-supervisor-inline-pause is-hidden", translate("supervisor.pause"));
-  setAttr(supervisorInlinePause, "type", "button");
-  supervisorInlinePause.addEventListener("click", () => {
-    if (supervisorInlineRow) void pauseSupervisor(supervisorInlineRow, supervisorInlinePause);
-  });
-  const supervisorInlineResume = element(doc, "button", "hive-btn hive-supervisor-inline-resume is-hidden", translate("supervisor.resume"));
-  setAttr(supervisorInlineResume, "type", "button");
-  supervisorInlineResume.addEventListener("click", () => {
-    if (supervisorInlineRow) void resumeSupervisor(supervisorInlineRow, supervisorInlineResume);
+  // Exactly one supervisor toggle button. The renderer owns its label and
+  // action (pause when running, resume when paused); the host never emits
+  // button definitions, so the renderer can never show two toggles at once.
+  const supervisorInlineToggle = element(doc, "button", "hive-btn hive-supervisor-inline-resume is-hidden", translate("supervisor.pause"));
+  setAttr(supervisorInlineToggle, "type", "button");
+  supervisorInlineToggle.addEventListener("click", () => {
+    if (!supervisorInlineRow) return;
+    const paused = supervisorInlineRow.paused === true || supervisorInlineRow.state === "paused";
+    if (paused) void resumeSupervisor(supervisorInlineRow, supervisorInlineToggle);
+    else void pauseSupervisor(supervisorInlineRow, supervisorInlineToggle);
   });
   supervisorInline.appendChild(supervisorInlineLabel);
   supervisorInline.appendChild(supervisorInlineSep);
   supervisorInline.appendChild(supervisorInlineState);
-  supervisorInline.appendChild(supervisorInlinePause);
-  supervisorInline.appendChild(supervisorInlineResume);
+  supervisorInline.appendChild(supervisorInlineToggle);
   bar.appendChild(supervisorInline);
 
   const statsNode = element(doc, "div", "hive-stats");
@@ -7313,8 +7313,7 @@ function renderMarkdownInto(doc, host, source) {
     supervisorInline.className = "hive-supervisor-inline is-hidden";
     supervisorInlineState.className = "hive-supervisor-inline-state";
     supervisorInlineState.textContent = "";
-    supervisorInlineResume.className = "hive-btn hive-supervisor-inline-resume is-hidden";
-    supervisorInlinePause.className = "hive-btn hive-supervisor-inline-pause is-hidden";
+    supervisorInlineToggle.className = "hive-btn hive-supervisor-inline-resume is-hidden";
     supervisorInlineLabel.textContent = translate("supervisor.label");
     supervisorInlineSep.textContent = "·";
     if (!lastModel) return;
@@ -7364,16 +7363,14 @@ function renderMarkdownInto(doc, host, source) {
     setAttr(supervisorInline, "title", tooltip);
     setAttr(supervisorInline, "aria-label", tooltip);
 
-    if (paused && row) {
-      const aria = translate("supervisor.resumeAria").replace("{repo}", row.repo);
-      supervisorInlineResume.className = "hive-btn hive-supervisor-inline-resume";
-      setAttr(supervisorInlineResume, "title", aria);
-      setAttr(supervisorInlineResume, "aria-label", aria);
-    } else if (row) {
-      const aria = translate("supervisor.pauseAria").replace("{repo}", row.repo);
-      supervisorInlinePause.className = "hive-btn hive-supervisor-inline-pause";
-      setAttr(supervisorInlinePause, "title", aria);
-      setAttr(supervisorInlinePause, "aria-label", aria);
+    if (row) {
+      const nextAction = paused ? "resume" : "pause";
+      const aria = translate(paused ? "supervisor.resumeAria" : "supervisor.pauseAria").replace("{repo}", row.repo);
+      supervisorInlineToggle.textContent = translate(paused ? "supervisor.resume" : "supervisor.pause");
+      supervisorInlineToggle.className = "hive-btn hive-supervisor-inline-resume";
+      setAttr(supervisorInlineToggle, "title", aria);
+      setAttr(supervisorInlineToggle, "aria-label", aria);
+      setAttr(supervisorInlineToggle, "data-next-action", nextAction);
     }
   }
   function setSupervisorData(rows) {
