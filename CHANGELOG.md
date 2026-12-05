@@ -19,6 +19,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Renderer re-synced from hive-panel 1.0.30 (commit 48a863b): incremental event polls
+  use after-key de-duplication and reload on a dropped window, batch replies handle
+  204/205 and empty bodies, role limits show their source, lane headers show
+  loaded/total, missing dependencies render a placeholder, and the first frame keeps
+  the toolbar placeholder.
+
 - Malformed percent-encoding (or an invalid URL) on any host route returns a JSON
   `hive/invalid-request` 400 instead of escaping the fetch handler; action, batch and
   light-route exceptions are folded into JSON errors as well.
