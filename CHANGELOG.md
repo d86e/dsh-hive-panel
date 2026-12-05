@@ -41,6 +41,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.40] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.30: malformed batch responses and malformed
+  URLs no longer crash the board, 204/205 batch reads are an empty success, event
+  paging has a stable cursor and unique keys, a dropped response reloads, and the
+  prune preview count is served by the host. Browser bundle rebuilt.
+
+### Tests
+
+- 63 checks pass, covering the crash paths and the server-side prune count.
 ## [1.0.39] - 2026-12-06
 
 ### Added

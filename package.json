@@ -1,6 +1,6 @@
 {
   "name": "dsh-hive-panel",
-  "version": "1.0.39",
+  "version": "1.0.40",
   "description": "Hive board and queen mode inside DSH Web: a conversation view scoped to the Session's repository, with allowlisted task-card actions over DSH's shell seam.",
   "type": "module",
   "main": "./lib/index.js",
