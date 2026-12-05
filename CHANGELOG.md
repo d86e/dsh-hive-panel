@@ -41,6 +41,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.41] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.31: an auto-paused supervisor (status
+  `paused` with `pausedBy`) shows "Resume" and can be resumed from the toolbar
+  toggle. Browser bundle rebuilt.
+
+### Tests
+
+- 63 checks pass, including the synced auto-pause resume toggle.
 ## [1.0.40] - 2026-12-06
 
 ### Fixed
