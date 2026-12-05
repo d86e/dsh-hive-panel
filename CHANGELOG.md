@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.9] - 2026-12-05
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.5: the top row drops the repeated task ids and
+  hides the failed count when it is 0. Browser bundle rebuilt.
+
+### Tests
+
+- 41 checks pass, including the synced top row and the rebuilt client.
+
 ## [1.0.8] - 2026-12-05
 
 ### Fixed
