@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-05
+
+### Fixed
+
+- `initialised` is now true when the repository has the markers `hive init` actually
+  writes — `.hive/roles.yaml` or `.hive/config.json` — even before the first board /
+  mode / task write creates a `refs/hive/v1` ref. The same predicate gates the
+  post-init queen activation, so a freshly initialised repository becomes the queen
+  immediately instead of on the first ref.
+- A successful init now switches the open view to the board immediately (optimistic
+  snapshot update) instead of staying on the init card until the next poll.
+
+### Tests
+
+- 37 checks now cover marker-only initialisation (roles.yaml and config.json), the
+  neither-marker case, the immediate post-init transition and the client bundle's
+  optimistic switch.
+
 ## [1.0.0] - 2026-12-04
 
 ### Stable
