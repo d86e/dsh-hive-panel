@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.25] - 2026-12-05
+
+### Changed
+
+- Renderer and stylesheet re-synced from hive-panel 1.0.18: the events drawer is a
+  taller fixed-height strip (400px / 45vh) and a refresh preserves the scroll anchor
+  and expanded rows. Browser bundle rebuilt.
+
+### Tests
+
+- 51 checks pass, including the synced taller event strip and anchor preservation.
 ## [1.0.24] - 2026-12-05
 
 ### Changed
