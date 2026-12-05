@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.35] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.27: the concurrency settings initialise from
+  the limits the board reports, submit only changed rows and merge into the existing
+  limits. Browser bundle rebuilt.
+
+### Tests
+
+- 59 checks pass, including the changed-row-only submit and merged save.
 ## [1.0.34] - 2026-12-06
 
 ### Fixed
