@@ -21,6 +21,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   host `/api/action` is a plain-text 404; the hardened renderer detects the non-JSON
   response and shows an upgrade message instead of crashing.
 
+### Published
+
+- npm: `dsh-hive-panel@1.0.32` on 2026-12-06.
+
 ## [1.0.31] - 2026-12-05
 
 ### Fixed
