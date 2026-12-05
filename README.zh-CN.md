@@ -173,6 +173,10 @@ PATH → DSH profile 中 `link:`/`file:` 仓库暴露的绝对 bin → `npx`；�
 先付失败 PATH spawn 的代价；`/api/status` 的 `binSource` 标出 `config|path|npx`；`hive-consensus`
 是一等 bin（events-prune 使用）。
 
+女王注入做了 token 治理：完整角色每次激活只注入一次，后续组装用 ≤8192 字符摘要（保留 trusted
+invariants），`/api/status` 暴露注入字符数/次数与 DSH 提供的 prompt-cache 命中（cacheRead/
+cacheWriteTokens）。告警投递改为短触发，详情按需调 `hive_anomalies`。
+
 `/queen off` 是完整退出：插件会请 supervisor 注销该仓库的女王登记（停止 checkpoint/异常投递）、
 在宿主 Agent 支持时中断当前回合（不支持会明确告知），并向会话投递「女王已退出，停止当前工作」；
 动作输出与快照 `queen.exit` 会列出每一步结果。supervisor 条目只渲染一个「暂停/恢复」切换按钮（宿主不输出按钮定义），调用 `op=pause|resume`（带 repo），失败显示原因。

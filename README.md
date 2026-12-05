@@ -240,6 +240,12 @@ interrupts the current turn through the live Agent when the host supports it (ot
 says so explicitly), and delivers the user-role stop message 「女王已退出，停止当前工作」 to
 the Session. The action output and the snapshot `queen.exit` report each step.
 
+Queen prompts are token-governed: the full role is injected once, later assemblies
+use a bounded ≤8192-char summary (with the trusted invariants), and `/api/status`
+reports the injected character count plus the provider's prompt-cache read/write
+tokens when DSH supplies them. Anomaly delivery is a short trigger; details are
+pulled on demand with `hive_anomalies`.
+
 Reads are split and cheap: `/api/status` paints the top bar (counts + supervisor summary,
 no lane rows) in well under 200ms, while `/api/tasks` and `/api/events` page independently.
 Identical parameters hit a 2-second host-memory cache, `/api/status` and `/api/tasks` share

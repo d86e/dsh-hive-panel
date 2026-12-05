@@ -1740,6 +1740,49 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(badInits.length, 1, 'a malformed marker must be treated as an old version')
   ok('plugin-upgrade contracts refresh once: old/malformed markers run hive init --force and write the marker; current/uninitialised/failing repos are skipped or reported in status')
 }
+// ── 11k. token governor: first full injection, later bounded summary ────────
+{
+  const tokenRepo = join(fixture, 'token-repo')
+  mkdirSync(join(tokenRepo, '.hive', 'roles'), { recursive: true })
+  writeFileSync(join(tokenRepo, '.hive', 'roles', 'queen.md'), 'You plan and coordinate; you never write code.\n' + 'x'.repeat(30000))
+  writeFileSync(join(tokenRepo, '.hive', 'roles.yaml'), 'roles: []\n')
+  writeFileSync(join(tokenRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  const tokenShim = createCtx({
+    live: new Map([['s-token', { id: 's-token', header: { id: 's-token', cwd: tokenRepo } }]]),
+    cwdOf: () => tokenRepo,
+  })
+  host.apply(tokenShim.ctx, {})
+  const section = tokenShim.sections.find(entry => entry.name === 'hive:queen')
+  const agentRef = { session: { id: 's-token' } }
+  const queenModule = await import(pathToFileURL(files.queen).href + '?verify=' + Date.now())
+  assert.equal(queenModule.QUEEN_SUMMARY_MAX_CHARS, 8192)
+  assert.ok(queenModule.formatQueenSummary(tokenRepo).length <= 8192, 'the bounded summary must stay under 8192 chars')
+  const first = section.text({ agent: agentRef })
+  assert.ok(first.length > 29000, 'the first queen injection is the full contract')
+  assert.match(first, /You plan and coordinate/)
+  const second = section.text({ agent: agentRef })
+  assert.ok(second.length <= 8192, 'later assemblies use the bounded summary, got ' + second.length)
+  assert.notEqual(second, first)
+  assert.match(second, /was injected once earlier/)
+  assert.match(second, /Role excerpt: You plan and coordinate/)
+  assert.ok(second.includes('[hive:queen] trusted invariants'), 'the summary keeps the trusted invariants')
+  assert.equal(section.text({ agent: agentRef }), second, 'the summary is stable after the first injection')
+
+  // DSH reports provider prompt-cache usage on assistant/message events.
+  const emit = tokenShim.listeners.get('session/event')
+  assert.equal(typeof emit, 'function', 'the host must subscribe to session/event for cache telemetry')
+  emit({ id: 's-token' }, { type: 'assistant/message', data: { usage: { inputTokens: 12000, outputTokens: 300, cacheReadTokens: 9000, cacheWriteTokens: 0 } } })
+  const status = await call(tokenShim.routes.get('/api/status'), { query: { sessionId: 's-token' } })
+  assert.equal(status.status, 200)
+  assert.equal(status.body.queenInjection.mode, 'summary')
+  assert.ok(status.body.queenInjection.chars <= 8192)
+  assert.equal(status.body.queenInjection.injections, 3)
+  assert.ok(status.body.queenInjection.fullChars > 29000)
+  assert.equal(status.body.promptCache.cacheHit, true)
+  assert.equal(status.body.promptCache.cacheReadTokens, 9000)
+  assert.equal(status.body.promptCache.inputTokens, 12000)
+  ok('queen injection is full once then ≤8192-char summaries; /api/status exposes injected chars and the provider prompt-cache hit')
+}
 // ── 11j. /queen off side effects: supervisor, interrupt, stop message ──────
 {
   const supervisorCalls = []

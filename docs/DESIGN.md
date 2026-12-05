@@ -191,6 +191,13 @@ interface ConnectionFetchRoute {
   `queen.exit`（supervisorCleared/interrupted/messageDelivered/notices），面板据此提示；不支持时明确告知。
 - **面板唯一 supervisor 切换按钮**：渲染器只渲染一个 toggle（运行中显示「暂停」，已暂停显示「恢复」），点击分别调 `/api/hive-runner?op=pause|resume`（body `{repo}`），失败 toast 显示原因；宿主不输出任何按钮/动作定义（快照/status 无 buttons/actions 字段）。
 
+- **token 治理**：女王完整角色（含 workspace body）每次激活只注入一次，后续组装用
+  `formatQueenSummary()`（`QUEEN_SUMMARY_MAX_CHARS=8192`，仅当比完整文本更短才采用）；
+  角色若本身很短仍注入完整文本。`/api/status` 暴露 `queenInjection`（mode/chars/
+  tokensApprox/injections/fullChars/summaryChars/totalChars）与 `promptCache`（来自
+  assistant/message usage 的 cacheRead/cacheWriteTokens、cacheHit）；DSH 的 prompt caching
+  由 provider 自动完成，插件只读遥测。digest 投递改为 ≤100 字短触发（详情按需调
+  `hive_anomalies`），由 supervisor 侧执行。
 - **首屏性能**：`/api/status` 只返回计数 + host 内存 supervisor 摘要（<200ms）；首请求不等待任何 CLI
   （marker 同步判 initialised，`counts.tasks` 返回 `total:null,warming:true`，后台 macrotask 预热；
   契约刷新同样延迟到 macrotask，绝不阻塞 status/snapshot）；`/api/tasks`、
@@ -499,7 +506,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 59 checks passed
+# 60 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -521,7 +528,7 @@ worker 会话跳过注入/登记（supervisor `isWorkerSession` 优先与 `paren
 配套集成验证真实 runner 的 queen guard 放行 worker 的 write、仍拦截 queen 的 write；
 跨仓库隔离（两个会话各自注入/查询自己的仓库根、互不泄漏）、`repo`/`repoPath`/`cwd` 跨仓参数
 被拒（snapshot/actions 的 error JSON、动作的 stderr 原因、拒绝前零 spawn）、面板把 runner
-`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、`/queen off` 退出副作用（supervisor clearQueenSession、Agent 中断、停止消息投递、不支持时明确报告、快照 queen.exit）、面板唯一 supervisor toggle（暂停/恢复一个按钮，宿主无按钮定义）、面板 pause/resume 调用带 repo 并显示失败原因、事件分页 cursor 健壮性（空/非法/负数回最新页、越界空页、nextCursor/hasMore、Content-Type JSON）、bin 解析（config 命中不探测、PATH 缺失 npx 标记、linked 绝对路径优先、consensus 一等 bin）、批量写动作（tasks-rm 逐条执行 + 部分失败、events-delete 按键删除/原子重写/.bak 备份、events-prune 调 hive-consensus、panel_batch 审计事件、跨仓与只读拒绝）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
+`crossRepoBlocked`/`lastCrossRepoBlocked` 渲染成 toast/tooltip 理由；插件契约自动刷新（旧/损坏 marker 触发一次 `hive init --force` 并写 marker、同版本不触发、未初始化不触发、失败只留 status 字段且不阻塞、marker 容错）、`/queen off` 退出副作用（supervisor clearQueenSession、Agent 中断、停止消息投递、不支持时明确报告、快照 queen.exit）、token 治理（首轮完整、后续 ≤8192 字符摘要、注入字符/次数与 prompt-cache 命中暴露）、面板唯一 supervisor toggle（暂停/恢复一个按钮，宿主无按钮定义）、面板 pause/resume 调用带 repo 并显示失败原因、事件分页 cursor 健壮性（空/非法/负数回最新页、越界空页、nextCursor/hasMore、Content-Type JSON）、bin 解析（config 命中不探测、PATH 缺失 npx 标记、linked 绝对路径优先、consensus 一等 bin）、批量写动作（tasks-rm 逐条执行 + 部分失败、events-delete 按键删除/原子重写/.bak 备份、events-prune 调 hive-consensus、panel_batch 审计事件、跨仓与只读拒绝）、首屏性能（status <200ms 且命中 2s 缓存、status/tasks 共用一次 tasks list、snapshot 并发与缓存、事件字节增量、列表不含 lastRun 而 id 详情含 lastRun）、invariants 的任务命名规则断言
 （result-only、40 字符上限、无仓库/阶段前缀与编号、`ai/A5` 反例）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
