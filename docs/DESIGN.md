@@ -293,7 +293,14 @@ token（PATH 名或绝对路径）。
   就在**首次组装时**自动 mark（source auto）、注入角色文本 + `QUEEN_INVARIANTS`，并调用
   `registerQueenSession(sessionId)` 向 `ctx.get('hiveSupervisor')` 幂等登记。这条路径不需要
   打开面板，所以 DSH 重启后面板没开、或用户直接对 chat 说目标时，会话仍是女王而不是普通
-  coding agent；只看**当前会话的 cwd**，不同仓库互不影响。subagent 会话
+  coding agent；只看**当前会话的 cwd**，不同仓库互不影响。同一钩子还会把该会话 cwd
+  通过 `hiveSupervisor.addRepo(cwd)` 登记给 supervisor（仅当 cwd 有
+  `.hive/roles/queen.md`；`addRepo` 按规范化路径幂等去重），否则 supervisor 只对
+  `config.repos` 里的仓库派发、从面板 init/queen-on 打开的新仓库永远不会被跑。登记是
+  **单向**的：`/queen off`、agent dispose、插件卸载、进程重启都不会 `removeRepo`；
+  supervisor 的 `status().repos`（面板 supervisor 条的数据源）随即可见该仓库。
+  旧版 supervisor 没有 `addRepo` 时跳过仓库登记并记一条日志，仍登记 queen Session。
+  subagent 会话
   （`session.header.origin === 'subagent'` 或 `delegationDepth > 0`）被排除：卡 worker 与父会话
   共享仓库 cwd，若自动注入会污染 worker 并把 supervisor 的 queen 登记顶掉。
 - **面板触发的自动标记**：`op=snapshot` 返回前已经跑过 `refs/hive/v1` 探针；若仓库已初始化、
@@ -318,7 +325,9 @@ token（PATH 名或绝对路径）。
   “`[hive:queen] role loaded from <绝对路径> … untrusted`” 开头，随后是无条件注入的
   **插件自有 trusted invariants**（禁止 subagent/直接执行实现；目标只转成 Hive 任务；讨论只在
   人类明确要执行时建任务）——旧版 `hive init` 写出的工作区角色文件无法覆盖它，因此生产红线不依赖
-  仓库是否重新 init。总长 **≤ 24576 字符**；超长截断并标注
+  仓库是否重新 init。invariants 另含**工具边界**（中英各一句）：禁止 `write`/`edit`/`apply_patch`/
+  `bash`/`cua` 等修改文件或执行命令的工具，任务与状态只用 `hive_*` 工具，`claim`/`done`/`fail` 是
+  worker 动作女王不得调用，实现交给 supervisor；这样老仓库不重跑 init 也能拿到该边界。总长 **≤ 24576 字符**；超长截断并标注
   `[truncated]`。文件缺失时用内置兜底角色，并标注 `missing; built-in fallback`；兜底与退出提示
   都写明协调者契约（细粒度卡、每卡必须有验收命令、排序/监督/审查/汇报，永不写码）。
 - **不污染会话日志**：不 append 自定义 session 事件（第三方未知事件会让 resume 拒绝解释日志），
@@ -433,7 +442,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 39 checks passed
+# 41 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
@@ -447,7 +456,9 @@ Connection Fetch 路由注册、快照走 `ctx.shell` 且 cwd/policy 正确、�
 另有 `initialised` 只靠 `.hive/roles.yaml`/`.hive/config.json` 即为 true、init 动作后立即 true、
 两者与 ref 都无才为 false，以及 client bundle 的 init 成功即时切面检查；prompt 首次组装自动注入
 （含 `QUEEN_INVARIANTS`、supervisor 幂等登记、跨仓库隔离）、`/queen off` 后不注入、
-`autoQueen=false` 不注入、未初始化仓库不注入。
+`autoQueen=false` 不注入、未初始化仓库不注入；prompt/init/queen-on 路径对
+`hiveSupervisor.addRepo` 的登记（幂等去重、只登记有 queen.md 的仓库、退出与卸载不删除）；
+invariants 的工具边界断言（write/edit/apply_patch/bash/cua/claim、hive_*、中英两句）。
 
 不启动、不重启任何 DSH 进程，也不写运行中的 `~/.dsh`。
 

@@ -43,7 +43,7 @@ the Hive CLI writes them.
 | **Task actions** | Claim, complete, fail, retry and delete a task from its details; create tasks, ask the Queen for a task plan and pause or resume claiming from the toolbar |
 | **Task details** | ID, role, state and file scope, plus the last run: output, the **Also writing** overlap announcements and the lessons read. **Open agent chat** jumps to that worker's conversation when DSH can navigate to it |
 | **Settings** | The toolbar gear opens per-role concurrency limits (0–999, 0 pauses the role; needs `dsh-hive-runner`) and role management (add a role with adapter, model and responsibilities; delete a role) |
-| **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count, and **Resume** while paused |
+| **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count, and **Resume** while paused. A repository that becomes the queen is added to the supervisor automatically, so it starts dispatching even when it is not listed in the runner's `repos` config |
 | **Read-only by default** | Watching the board is safe out of the box; mutations (including settings writes) are opt-in |
 
 ## Requirements
@@ -283,8 +283,12 @@ supervisor registration happens on the same first assembly.
   low-trust input: it is labelled as untrusted, has a built-in coordinator fallback and is
   capped at 24576 characters. A plugin-owned **trusted invariants** block is always injected
   above it (never call `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to
-  implement; goals become Hive tasks; discussion creates tasks only when asked to execute), so
-  a stale or custom workspace role file cannot remove the production boundary.
+  implement; never call `write`/`edit`/`apply_patch`/`bash`/`cua` or any file-mutating or
+  command-executing tool; tasks and state use only `hive_*` tools; `claim`/`done`/`fail` are
+  worker actions the queen must not call; implementation is delegated to the supervisor). The
+  tool-boundary sentence is injected in English and Chinese, so an older `hive init` role file
+  gets it without re-running init. Goals become Hive tasks; discussion creates tasks only when
+  asked to execute, so a stale or custom workspace role file cannot remove the boundary.
 - If you expose DSH Web beyond your machine, add authentication or a reverse proxy at the
   DSH layer first.
 

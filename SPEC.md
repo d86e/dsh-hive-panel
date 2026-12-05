@@ -340,6 +340,17 @@ the registration on the first assembly, so the supervisor is ready even when no 
 open; registration is in-memory, idempotent and repeated on each activation/snapshot, so a
 plugin restart restores it. The supervisor then parents task workers to that conversation.
 
+Repository registration: the same registrar also adds the Session's cwd to the supervisor
+(with `hiveSupervisor.addRepo(repo)`) so a repository that was never in
+`config.repos` is still dispatched. It only runs when that cwd has
+`.hive/roles/queen.md` (an initialised queen repository); `addRepo` is idempotent by
+normalised path, so prompt assemblies, snapshots and init/queen-on may all repeat it
+safely. The registration is deliberately **one-way**: `/queen off`, agent disposal,
+plugin unload and process restart never remove it, and the supervisor's
+`status().repos` list (what the panel's supervisor strip renders) shows the repository.
+When the mounted supervisor predates `addRepo`, the repository step is skipped with a
+log line and only the queen Session is registered.
+
 Injection: a system-prompt section `hive:queen` (order 520) evaluated on each prompt
 assembly with the Session's `agent`; it auto-activates from the agent's cwd on the first
 assembly (see Activation 1), renders role + invariants for the marked Session and an empty
@@ -350,8 +361,13 @@ naming the absolute source path, capped at 24576 characters and marked `[truncat
 when cut; a built-in fallback is labelled when the file is missing. Between the label and the
 workspace body the plugin always injects a **trusted invariants** block (`QUEEN_INVARIANTS`):
 never call `subagent`/`subagent_fork`/`subagent_claude_code` or execution tools to implement;
-goals become Hive tasks and the supervisor dispatches them; discussion creates tasks only when
-the human asks to execute. It is plugin-owned and cannot be overridden by the workspace file.
+never call `write`/`edit`/`apply_patch`/`bash`/`cua` or any other file-mutating or
+command-executing tool; tasks and state use only `hive_*` tools; `claim`/`done`/`fail` are
+worker actions the queen must not call; implementation is delegated to the supervisor. The
+tool-boundary sentence is injected in English and Chinese, so a repository initialised by an
+older `hive init` (whose role file predates this contract) gets it without re-running init.
+Goals become Hive tasks and the supervisor dispatches them; discussion creates tasks only when
+the human asks to execute. The block is plugin-owned and cannot be overridden by the workspace file.
 The fallback and the exit hint both carry the coordinator contract (fine-grained tasks,
 acceptance commands, supervise/review/report, `hive-queen` skill) and never grant code-writing.
 
@@ -369,5 +385,8 @@ acceptance commands, supervise/review/report, `hive-queen` skill) and never gran
 Host APIs used: `connection.fetch.register`, `sessions`, `workingDirectory`, `shell`,
 `systemPrompt.section`, `commands.register` (and `agents` in the inject list), plus
 `ctx.effect` and `ctx.on('agent/disposed')`. `sandboxPolicy`, `sessionPersistence`
-and `hiveSupervisor` are optional and read through `ctx.get`. A DSH upgrade can change
-any of these: re-run `npm run check` against the installed DSH before releasing.
+and `hiveSupervisor` are optional and read through `ctx.get`. The supervisor contract
+used here is `setQueenSession(sessionId)` plus the optional `addRepo(repo)` /
+`hasRepo(repo)` from dsh-hive-runner's `HiveSupervisor` (feature-detected; older
+supervisors get no repository registration). A DSH upgrade can change any of these:
+re-run `npm run check` against the installed DSH before releasing.

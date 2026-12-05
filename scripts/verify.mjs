@@ -917,7 +917,14 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 // ── 11b. prompt auto-injection works without the panel ─────────────────────
 {
   const calls = []
-  const supervisor = { setQueenSession(sessionId) { calls.push(sessionId) } }
+  const repos = []
+  const removals = []
+  const supervisor = {
+    setQueenSession(sessionId) { calls.push(sessionId) },
+    addRepo(repo) { if (!repos.includes(repo)) repos.push(repo); return { repo } },
+    hasRepo(repo) { return repos.includes(repo) },
+    removeRepo(repo) { removals.push(repo) },
+  }
   const shim = createCtx({
     live: new Map([
       ['s-auto', { id: 's-auto', header: { id: 's-auto', cwd: repo } }],
@@ -941,10 +948,13 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(text.includes(join(repo, '.hive', 'roles', 'queen.md')), 'the auto-injected text must name its role file')
   assert.ok(text.includes('[hive:queen] trusted invariants'), 'prompt auto-injection must carry the trusted invariants')
   assert.deepEqual(calls, ['s-auto'], 'prompt auto-injection must register the queen Session with the supervisor')
+  assert.deepEqual(repos, [repo], 'prompt auto-injection must register the queen repository with the supervisor')
   assert.equal(section.text({ agent: autoAgent }), text, 'repeat assemblies reuse the same injection')
   assert.deepEqual(calls, ['s-auto'], 'the supervisor registration must be idempotent')
+  assert.deepEqual(repos, [repo], 'the supervisor repository registration must be deduplicated')
   assert.equal(section.text({ agent: plainAgent }), '', 'a Session whose cwd has no queen role file must not be injected')
   assert.deepEqual(calls, ['s-auto'], 'a Session in another repository is never registered')
+  assert.deepEqual(repos, [repo], 'an uninitialised repository is never registered as a supervisor repo')
   // Card workers / delegated children share the repo cwd but must never be queens.
   const workerAgent = { session: { id: 's-worker', header: { id: 's-worker', cwd: repo, origin: 'subagent', delegationDepth: 1 } } }
   assert.equal(section.text({ agent: workerAgent }), '', 'a subagent Session must never be auto-queened')
@@ -955,7 +965,9 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(snap.body.queen, { active: true, source: 'auto', repo })
   const plainSnap = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-plain' } })
   assert.deepEqual(plainSnap.body.queen, { active: false, source: null, repo: other })
-  ok('the first system-prompt assembly auto-injects the queen and registers the supervisor, without a panel request')
+  assert.deepEqual(repos, [repo], 'the snapshot path must not register an uninitialised repository either')
+  assert.deepEqual(removals, [], 'no path may remove a repository registration')
+  ok('the first system-prompt assembly auto-injects the queen and registers the repo + supervisor, without a panel request')
 }
 
 // ── 11c. prompt auto-injection respects /queen off, autoQueen and init state ──
@@ -989,6 +1001,53 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   const plainSection = plainShim.sections.find(entry => entry.name === 'hive:queen')
   assert.equal(plainSection.text({ agent: { session: { id: 's-plain' } } }), '', 'an uninitialised repo must not inject a queen')
   ok('prompt auto-injection honours /queen off, autoQueen=false and uninitialised repositories')
+}
+
+// ── 11d. panel init/queen-on register the queen repo with the supervisor ───
+{
+  const repos = []
+  const removals = []
+  const sessions = []
+  const supervisor = {
+    addRepo(repo) { if (!repos.includes(repo)) repos.push(repo); return { repo } },
+    hasRepo(repo) { return repos.includes(repo) },
+    removeRepo(repo) { removals.push(repo) },
+    setQueenSession(sessionId) { sessions.push(sessionId) },
+  }
+  const shim = createCtx({
+    live: new Map([
+      ['s-live', { id: 's-live', header: { id: 's-live', cwd: repo } }],
+      ['s-other', { id: 's-other', header: { id: 's-other', cwd: other } }],
+    ]),
+    cwdOf,
+    supervisor,
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+
+  const init = await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-live' }, body: {} })
+  assert.equal(init.status, 200)
+  assert.equal(init.body.ok, true)
+  assert.deepEqual(repos, [repo], 'the init action must register the queen cwd with the supervisor')
+  assert.deepEqual(sessions, ['s-live'], 'the init action must also register the queen Session')
+
+  // Repeated activation (queen-on + snapshot) is deduplicated by the supervisor.
+  await call(route, { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-live' }, body: {} })
+  await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.deepEqual(repos, [repo], 're-registering the same repo must stay a single entry')
+
+  // Only repositories with .hive/roles/queen.md are registered.
+  const otherOn = await call(route, { method: 'POST', query: { op: 'action', name: 'queen-on', sessionId: 's-other' }, body: {} })
+  assert.equal(otherOn.status, 200)
+  assert.deepEqual(repos, [repo], 'an uninitialised repository must never be added to the supervisor')
+  assert.deepEqual([...new Set(sessions)], ['s-live', 's-other'], 'the fallback queen Session still registers itself (idempotent at the supervisor)')
+
+  // Leaving queen mode never removes the repository registration (one-way).
+  await call(route, { method: 'POST', query: { op: 'action', name: 'queen-off', sessionId: 's-live' }, body: {} })
+  await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.deepEqual(repos, [repo], 'queen-off must not drop the repository registration')
+  assert.deepEqual(removals, [], 'the panel must never call removeRepo on exit/unload')
+  ok('panel init/queen-on register the queen cwd with the supervisor (idempotent, initialised repos only, one-way)')
 }
 
 // ── 12. queen activation / scope / exit ─────────────────────────────────────
@@ -1027,6 +1086,17 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(text.length <= 24576, 'the role text must be capped at 24576 characters')
   assert.ok(text.includes('[hive:queen] trusted invariants'), 'the trusted invariants block must be injected')
   assert.match(text, /never call subagent/, 'the trusted invariants must forbid subagent implementation')
+  // Tool boundary: an old repository whose role file predates this contract must
+  // still be forbidden from mutating files or running commands.
+  for (const keyword of ['write', 'edit', 'apply_patch', 'bash', 'cua']) {
+    assert.ok(queenModule.QUEEN_INVARIANTS.includes(keyword), 'QUEEN_INVARIANTS must ban ' + keyword)
+    assert.ok(text.includes(keyword), 'the injected queen text must ban ' + keyword)
+  }
+  assert.ok(queenModule.QUEEN_INVARIANTS.includes('claim'), 'QUEEN_INVARIANTS must reserve claim/done/fail for workers')
+  assert.ok(text.includes('claim/done/fail are worker actions'), 'the injected text must say claim/done/fail are worker actions')
+  assert.ok(text.includes('hive_*'), 'the injected text must route tasks and state through hive_* tools')
+  assert.ok(text.includes('工具边界'), 'the injected invariants must carry the Chinese tool-boundary line')
+  assert.ok(text.includes('never call write, edit, apply_patch, bash, cua'), 'the English tool-boundary sentence must be injected')
   assert.ok(text.indexOf('trusted invariants') < text.indexOf('Exit with /queen off.'), 'invariants come before the exit hint')
   assert.ok(text.includes('Fine-grained cards; every card needs an acceptance command.'), 'the exit hint must carry the coordinator contract')
   assert.ok(text.includes('Exit with /queen off.'), 'the exit hint must name /queen off')
@@ -1053,6 +1123,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(fallbackText, /Load the hive-queen skill/)
   assert.ok(fallbackText.length <= 24576)
   assert.ok(fallbackText.includes('[hive:queen] trusted invariants'), 'the fallback path must keep the trusted invariants')
+  ok('the trusted invariants ban file/command tools (write/edit/apply_patch/bash/cua, claim) and route state through hive_* tools')
   ok('init + refs/hive/v1 marks only that Session; /queen off and name=queen-off both clear it; a missing role file uses the coordinator fallback')
 }
 
