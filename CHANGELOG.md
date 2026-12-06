@@ -56,6 +56,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.51] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.39: the events strip no longer covers the
+  lane board (vertical flex sections with a 12px bottom gap, verified at 1440x900).
+  Browser bundle rebuilt.
+
+### Tests
+
+- All checks pass, including the 1440x900 layout check.
 ## [1.0.50] - 2026-12-06
 
 ### Fixed
