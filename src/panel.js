@@ -7,13 +7,13 @@
 
 const LANE_ORDER = Object.freeze(["pending", "claimed", "done", "failed"]);
 const MAX_EVENTS = 80;
-const DEFAULT_SNAPSHOT_URL = "/api/snapshot";
-const DEFAULT_STATUS_URL = "/api/status";
-const DEFAULT_ACTIONS_URL = "/api/actions";
+const DEFAULT_SNAPSHOT_URL = "/api/hive?op=snapshot";
+const DEFAULT_STATUS_URL = "/api/hive?op=status";
+const DEFAULT_ACTIONS_URL = "/api/hive?op=action&name={name}";
 const DEFAULT_SUPERVISOR_URL = "/api/hive-runner";
-const DEFAULT_TASKS_URL = "/api/tasks";
-const DEFAULT_TASK_URL = "/api/tasks/{id}";
-const DEFAULT_EVENTS_URL = "/api/events";
+const DEFAULT_TASKS_URL = "/api/hive?op=tasks";
+const DEFAULT_TASK_URL = "/api/hive?op=task&id={id}";
+const DEFAULT_EVENTS_URL = "/api/hive?op=events";
 const DEFAULT_LEGACY_EVENTS_URL = "/api/hive?op=events";
 const DEFAULT_LEGACY_BATCH_URL = "/api/hive?op=batch";
 const QUEEN_DISMISS_KEY = "hive.queenNoticeDismissed";
@@ -4220,9 +4220,14 @@ export function mount(root, options = {}) {
   const actionsUrl = (asString(opts.actionsUrl) || DEFAULT_ACTIONS_URL).replace(/\/+$/, "");
   const tasksUrl = asString(opts.tasksUrl) || DEFAULT_TASKS_URL;
   const taskUrl = asString(opts.taskUrl) || DEFAULT_TASK_URL;
-  const eventsUrl = asString(opts.eventsUrl) || DEFAULT_EVENTS_URL;
+  // Legacy /api/hive?op=... is the product default; a direct route URL is only
+  // used when an embedder explicitly opts in, and its failure stays silent (the
+  // legacy call below serves the request without a degraded badge).
+  const directEventsUrl = asString(opts.directEventsUrl);
+  const eventsUrl = directEventsUrl || asString(opts.eventsUrl) || DEFAULT_EVENTS_URL;
   const legacyEventsUrl = asString(opts.legacyEventsUrl) || DEFAULT_LEGACY_EVENTS_URL;
-  const batchUrl = asString(opts.batchUrl) || "/api/action";
+  const directBatchUrl = asString(opts.directBatchUrl);
+  const batchUrl = directBatchUrl || asString(opts.batchUrl) || DEFAULT_LEGACY_BATCH_URL;
   const legacyBatchUrl = asString(opts.legacyBatchUrl) || DEFAULT_LEGACY_BATCH_URL;
 
   const requestedInterval = Number(opts.intervalMs);
@@ -4454,7 +4459,6 @@ export function mount(root, options = {}) {
     } catch {
       throw new Error(translate("errors.unavailable"));
     }
-    markDegraded();
     return payload;
   }
   bar.appendChild(statusNode);
@@ -7750,7 +7754,6 @@ function renderMarkdownInto(doc, host, source) {
     if (!response) return null;
     const parsed = await readBatchResponse(response);
     if (response.ok === false || parsed.invalid || !parsed.data) return null;
-    markDegraded();
     return Array.isArray(parsed.data.results) ? parsed.data.results : [];
   }
 
