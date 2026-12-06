@@ -56,6 +56,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.50] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.38: the fixed lane viewport no longer
+  collapses to one row when its flex parent shrinks (board body 100% height, lane
+  min-height 420px, virtual window floors at 8 rows). Browser bundle rebuilt.
+
+### Tests
+
+- All checks pass, including the collapsed-parent fallback and the 8-row floor.
 ## [1.0.49] - 2026-12-06
 
 ### Changed
