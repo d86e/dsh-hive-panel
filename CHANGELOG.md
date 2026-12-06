@@ -64,6 +64,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - 64 checks pass, including the guarded registration and the 404 fallback path.
+### Published
+
+- npm: `dsh-hive-panel@1.0.46` on 2026-12-06.
+
 ## [1.0.45] - 2026-12-06
 
 ### Changed
