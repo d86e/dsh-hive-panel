@@ -107,6 +107,7 @@ assert.ok(clientSource.includes('hive-limits-source'), 'the renderer never shows
 assert.ok(clientSource.includes('loaded + " / " + total'), 'the renderer never shows loaded/total lane counts')
 assert.ok(clientSource.includes('missing: true'), 'the renderer never renders a dependency placeholder for a missing task')
 assert.ok(clientSource.includes('hive-action-placeholder'), 'the renderer lost the first-frame toolbar placeholder')
+assert.ok(clientSource.includes('retryAll.menu'), 'the failed lane lost the retry-all menu action')
 assert.equal(clientSource.includes('supervisorInlineToggle'), false, 'the supervisor status text must not render an extra toggle')
 assert.equal(clientSource.includes('hive-supervisor-inline-toggle'), false, 'the duplicate supervisor toggle class must be gone')
 assert.equal(clientSource.includes('data-next-action'), false, 'the status text must not publish a second supervisor action')
