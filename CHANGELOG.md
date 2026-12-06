@@ -41,6 +41,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.44] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.34: the retry-selected entry only appears in
+  the failed lane and a mixed selection greys the action out. Browser bundle rebuilt.
+
+### Tests
+
+- 63 checks pass, including the failed-lane-only entry and mixed-selection guard.
 ## [1.0.43] - 2026-12-06
 
 ### Changed
