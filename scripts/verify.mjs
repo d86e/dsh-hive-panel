@@ -104,6 +104,7 @@ assert.ok(clientSource.includes('before=') && clientSource.includes('payload && 
 assert.ok(clientSource.includes('readBatchResponse'), 'the renderer never reads empty/204 batch responses defensively')
 assert.ok(clientSource.includes('204/205'), 'the renderer lost the 204/205 empty-response handling')
 assert.ok(clientSource.includes('hive-limits-source'), 'the renderer never shows the limits source')
+assert.ok(clientSource.includes('hive-limits-runtime'), 'the renderer never shows the supervisor runtime next to the cap')
 assert.ok(clientSource.includes('loaded + " / " + total'), 'the renderer never shows loaded/total lane counts')
 assert.ok(clientSource.includes('missing: true'), 'the renderer never renders a dependency placeholder for a missing task')
 assert.ok(clientSource.includes('hive-action-placeholder'), 'the renderer lost the first-frame toolbar placeholder')
