@@ -70,6 +70,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - 66 checks pass, including the bottom load/retry placement and the legacy-default
   transport.
+### Published
+
+- npm: `dsh-hive-panel@1.0.48` on 2026-12-06.
+
 ## [1.0.47] - 2026-12-06
 
 ### Fixed
