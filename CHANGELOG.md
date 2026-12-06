@@ -67,6 +67,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - All checks pass, including the 1440x900 layout check.
+### Published
+
+- npm: `dsh-hive-panel@1.0.51` on 2026-12-06.
+
 ## [1.0.50] - 2026-12-06
 
 ### Fixed
