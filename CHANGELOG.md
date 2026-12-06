@@ -19,15 +19,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- DSH mount URLs: query-less split routes now use `?sessionId=`. The old `&` suffix
-  produced `/api/status&sessionId=...`-style paths that DSH answered with a plain
-  404, so status/tasks/events/action never matched their registered routes.
-- The panel now degrades instead of failing when the split event/action routes are
-  absent in a running host: event pages reuse the same handlers through
-  `/api/hive?op=events` (cursor/after/kind/limit/before) and batch mutations through
-  `/api/hive?op=batch` (tasks-rm/events-delete/events-prune), with a hoverable
-  degraded badge (JSON errors from a working route never degrade). Action/event
-  failures are shown as short human messages, never raw JSON.
+- The DSH renderer now uses `/api/hive?op=...` for every read and write by default
+  (GET snapshot/status/tasks/task/events/actions, POST action/batch). The op handlers
+  reuse the split handlers, so paging/after/kind/limit and the batch body/results
+  contract stay identical. Direct `/api/status`, `/api/tasks`, `/api/events` and
+  `/api/action` are optional embedder optimisations; a failed direct call silently
+  retries the legacy op and never shows a degraded badge. The previous mount built
+  query-less routes with `&`, producing plain-404 paths such as
+  `/api/status&sessionId=...`.
+- Action/event failures are shown as short human messages, never raw JSON.
 - Exact-route registration is guarded and logged once per process
   (`[hive-panel] route registration failed: {...}` and a final
   `[hive-panel v<version>] routes: [...]` line). A duplicate/rejected path no longer

@@ -93,9 +93,9 @@ assert.ok(clientSource.includes('initialised: true'), 'the client bundle never s
 assert.ok(clientSource.includes('crossRepoBlocked'), 'the panel never reads the supervisor cross-repository rejection counter')
 assert.ok(clientSource.includes('lastCrossRepoBlocked'), 'the panel never reads the last cross-repository rejection')
 assert.ok(clientSource.includes('supervisor.scopeBlocked'), 'the panel never renders a cross-repository rejection reason')
-assert.ok(clientSource.includes("'/api/status'"), 'the client bundle never points at the light status route')
-assert.ok(clientSource.includes("'/api/tasks'"), 'the client bundle never points at the split tasks route')
-assert.ok(clientSource.includes("'/api/events'"), 'the client bundle never points at the split events route')
+assert.ok(clientSource.includes("?op=status"), 'the client bundle must use /api/hive?op=status by default')
+assert.ok(clientSource.includes("?op=tasks"), 'the client bundle must use /api/hive?op=tasks by default')
+assert.ok(clientSource.includes("?op=events"), 'the client bundle must use /api/hive?op=events by default')
 assert.ok(clientSource.includes('statusUrl'), 'the client bundle never forwards a status URL')
 assert.ok(clientSource.includes('payload.dropped'), 'the renderer never reacts to a dropped incremental-events reply')
 assert.ok(clientSource.includes('events.missedReloaded'), 'the renderer never reloads after a missed event window')
@@ -116,6 +116,12 @@ assert.ok(clientSource.includes('status.degradedHint'), 'the degraded badge must
 assert.ok(clientSource.includes('friendlyDetail'), 'action failures must be humanised before display')
 assert.ok(clientSource.includes('errors.unavailable'), 'degraded failures need a human unavailable message')
 assert.ok(clientSource.includes('legacyEventPage') && clientSource.includes('fallbackBatch'), 'the degraded flow must call the legacy op=events/op=batch handlers')
+for (const legacyOp of ['?op=snapshot', '?op=status', '?op=tasks', '?op=task&id={id}', '?op=events', '?op=batch', '?op=action&name={name}']) {
+  assert.ok(clientSource.includes(legacyOp), 'the default transport must use /api/hive' + legacyOp)
+}
+for (const direct of ["'/api/events'", "'/api/tasks'", "'/api/status'", "'/api/action'"]) {
+  assert.equal(clientSource.includes(direct), false, 'direct route is no longer a default: ' + direct)
+}
 assert.ok(clientSource.includes('retrySelected.menu'), 'the failed lane lost the retry-selected menu action')
 assert.ok(clientSource.includes('retrySelected.mixed'), 'mixed selections are not rejected with a readable reason')
 assert.equal(clientSource.includes('supervisorInlineToggle'), false, 'the supervisor status text must not render an extra toggle')
@@ -1020,6 +1026,45 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   const wrongMethod = await call(route, { method: 'POST', query: { op: 'events', sessionId: 's-legacy' }, body: {} })
   assert.equal(wrongMethod.status, 405)
   ok('legacy /api/hive?op=events pages/after/kind/before and ?op=batch reuses tasks-rm, events-delete and events-prune')
+}
+
+// ── 6k. legacy /api/hive reads: status/tasks/task/actions/snapshot ─────────
+{
+  const shim = createCtx({ live, cwdOf })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const statusPage = await call(route, { query: { op: 'status', sessionId: 's-live' } })
+  assert.equal(statusPage.status, 200)
+  assert.equal(statusPage.body.repo, repo)
+  assert.ok(statusPage.body.counts.tasks.total === null || typeof statusPage.body.counts.tasks.total === 'number', 'first status may be warming')
+
+  const tasksPage = await call(route, { query: { op: 'tasks', sessionId: 's-live', state: 'pending', cursor: '0', limit: '1' } })
+  assert.equal(tasksPage.status, 200)
+  assert.equal(tasksPage.body.state, 'pending', 'op=tasks forwards the state filter')
+  assert.equal(tasksPage.body.items.length, 1, 'op=tasks forwards cursor/limit')
+  assert.equal(tasksPage.body.cursor, 1)
+  assert.equal(tasksPage.body.hasMore, false)
+
+  const task = await call(route, { query: { op: 'task', sessionId: 's-live', id: 'c1' } })
+  assert.equal(task.status, 200)
+  assert.equal(task.body.ok, true)
+  assert.equal(task.body.task.id, 'c1')
+  const missing = await call(route, { query: { op: 'task', sessionId: 's-live', id: 'nope' } })
+  assert.equal(missing.status, 404)
+  assert.equal(missing.body.ok, false)
+
+  const actions = await call(route, { query: { op: 'actions', sessionId: 's-live' } })
+  assert.equal(actions.status, 200)
+  assert.equal(actions.body.writable, true)
+  assert.ok(Array.isArray(actions.body.actions))
+  const snapshot = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
+  assert.equal(snapshot.status, 200)
+  assert.equal(snapshot.body.repo, repo)
+
+  const wrongMethod = await call(route, { method: 'POST', query: { op: 'status', sessionId: 's-live' }, body: {} })
+  assert.equal(wrongMethod.status, 405)
+  assert.match(wrongMethod.contentType, /application\/json/)
+  ok('legacy /api/hive?op=status/tasks/task/actions/snapshot serve the default renderer transport with correct pagination params')
 }
 
 // ── 6f. batch mutations (/api/action) ──────────────────────────────────────

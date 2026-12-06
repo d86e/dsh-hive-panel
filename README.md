@@ -228,11 +228,11 @@ appends a `panel_batch` audit event. `events-delete` rewrites events.jsonl atomi
 `.bak` backup; `events-prune` calls `hive-consensus events prune`. `tasks-move` is not
 implemented; read-only mounts reject batches.
 
-If a split route is missing in a running host (plain `404 not found`), the panel
-degrades instead of breaking: event pages reuse the same handlers through
-`/api/hive?op=events` and batch mutations through `/api/hive?op=batch` (the top-bar
-badge shows `degraded` and explains itself on hover). One-time registration
-diagnostics name any rejected route.
+The renderer uses `/api/hive?op=...` for every read and write by default (GET
+snapshot/status/tasks/task/events/actions, POST action/batch); the op handlers reuse
+the split handlers, so paging and batch results are identical. Direct split routes
+are an optional embedder optimisation and their failure silently falls back to the
+legacy op without a degraded badge.
 
 Executables are probed once at mount and cached: local `config.bins` / Hive env overrides,
 then this package's own dependency bins (`node_modules/.bin`; the plugin declares

@@ -175,14 +175,13 @@ interface ConnectionFetchRoute {
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
-- **降级与路由诊断**：`/api/events` 返回 404/405/501 或纯文本时，渲染器标记降级并复用
-  同一套 handler 的 legacy `/api/hive?op=events`（cursor/after/kind/limit/before）；
-  `/api/action` 不可用时批量动作改发 `/api/hive?op=batch`（同一 `{op,ids?,before?}` 体，
-  tasks-rm/events-delete/events-prune）。工作路由的 JSON 错误不降级；降级徽标带
-  `status.degradedHint` 悬停说明。客户端 URL 修复：无查询串的路由必须用 `?sessionId=`，
-  旧的 `&` 后缀会把 `/api/status` 变成 `/api/status&sessionId=...` 纯文本 404。宿主每条
-  路由注册包一次 try/catch：重复/被拒路径记录 `[hive-panel] route registration failed` 且
-  不阻断后续路由，最后输出一次 `[hive-panel v<version>] routes: [...]`，用于区分旧进程未挂载与路径冲突。
+- **默认 legacy 传输**：DSH 渲染器所有读写默认走 `/api/hive?op=...`（GET snapshot/status/
+  tasks/task/events/actions，POST action/batch），op handler 复用 split handler，分页/after/
+  kind/limit 与批量 body/results 完全一致。直连 `/api/status`/`/api/tasks`/`/api/events`/
+  `/api/action` 仅作可选优化（embedder 传 `directEventsUrl`/`directBatchUrl`），直连失败静默重试
+  legacy，不显示降级提示。旧挂载用 `&` 拼 query-less 路由产生 `/api/status&sessionId=...`
+  纯文本 404，现已统一 `?op=...&sessionId=`。宿主仍保留一次性路由注册诊断（失败/重复路径不阻断
+  后续路由）。
 
 - **请求健壮性**：畸形 percent-encoding / 非法 URL 在每条 host 路由返回 `400 JSON`
   `hive/invalid-request`（不抛出、不 500 崩）；action/batch/status 的 bridge 异常折成
@@ -520,7 +519,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 65 checks passed
+# 66 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、

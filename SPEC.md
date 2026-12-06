@@ -81,16 +81,16 @@ the repository scope line, the workspace role, and the exit hint. The full role
 uses `formatQueenSummary()`, bounded by `QUEEN_SUMMARY_MAX_CHARS = 8192` (the summary
 is used only when it is actually shorter than the full role). `/queen on` re-arms
 the full injection.
-**Degraded transport.** Each split route is optional at runtime. When
-`/api/events` answers 404/405/501 or a non-JSON (plain-text) body, the renderer marks
-the panel degraded and reuses the exact same handlers through the legacy
-`/api/hive?op=events` route (`cursor`/`after`/`kind`/`limit`/`before`). When
-`/api/action` is unavailable, batch mutations call `/api/hive?op=batch` with the
-same `{ op, ids?, before? }` body (tasks-rm, events-delete, events-prune). JSON errors
-from a working route never trigger the fallback. A degraded panel shows the
-`status.degraded` badge (hover = `status.degradedHint`) and a one-time toast.
-The DSH mount builds query-less routes with `?sessionId=`; the previous `&` suffix
-produced plain-404 URLs such as `/api/status&sessionId=...`.
+**Transport default.** The DSH renderer uses `/api/hive?op=...` for every read and
+write by default: `snapshot`, `status`, `tasks`, `task`, `events`, `actions` via GET,
+and `action`/`batch` via POST. The split routes (`/api/status`, `/api/tasks`,
+`/api/events`, `/api/action`) are optional embedder optimisations: a renderer may
+pass `directEventsUrl`/`directBatchUrl`, but a failed direct call silently retries the
+legacy op and never shows a degraded badge. The op handlers reuse the exact split
+handlers, so paging/after/kind/limit and the batch body/results contract are identical.
+The DSH mount builds every op URL with `?op=...` and `&sessionId=`; the previous
+query-less route construction with `&` produced plain-404 URLs such as
+`/api/status&sessionId=...`.
 
 **Route diagnostics.** Route registration is wrapped once per process: a rejected or
 duplicate exact path is logged as `[hive-panel] route registration failed: {...}` and
