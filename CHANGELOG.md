@@ -41,6 +41,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.45] - 2026-12-06
+
+### Changed
+
+- Renderer re-synced from hive-panel 1.0.35: the settings dialog edits only the
+  persisted cap and shows the supervisor runtime next to it ("上限 N · 当前 M").
+  Browser bundle rebuilt.
+
+### Tests
+
+- 63 checks pass, including the cap-only edit and cap/runtime display.
 ## [1.0.44] - 2026-12-06
 
 ### Fixed
