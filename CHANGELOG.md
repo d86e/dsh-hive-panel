@@ -56,6 +56,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.47] - 2026-12-06
+
+### Fixed
+
+- Root cause of the split-route misses: the derived direct URLs now join the Session id
+  with `&` instead of a second `?`, so `/api/status`, `/api/tasks`, `/api/events` and
+  `/api/action` actually hit.
+- Legacy fallback for a host without the split routes: `/api/hive?op=events` and
+  `/api/hive?op=batch` keep paging and batch actions working, and the degradation
+  notice is written in plain user language instead of a raw 404 message.
+
+### Tests
+
+- 65 checks pass, including the corrected URL join and the legacy op fallback.
 ## [1.0.46] - 2026-12-06
 
 ### Fixed
