@@ -56,6 +56,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.48] - 2026-12-06
+
+### Fixed
+
+- Renderer re-synced from hive-panel 1.0.36: the lane title no longer carries a
+  "load more" control; loading more and a paging failure sit at the bottom of the list
+  with the retry next to the failed page.
+- The default renderer source now uses the legacy `/api/hive?op=...` transport as its
+  default, so a host without the split routes keeps paging and actions working.
+
+### Tests
+
+- 66 checks pass, including the bottom load/retry placement and the legacy-default
+  transport.
 ## [1.0.47] - 2026-12-06
 
 ### Fixed
