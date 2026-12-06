@@ -56,6 +56,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.49] - 2026-12-06
+
+### Changed
+
+- Renderer re-synced from hive-panel 1.0.37: lanes page by 50 rows, "load more"
+  appends exactly one page, the lane keeps a fixed viewport that scrolls inside, and
+  the title has no "load more" control. Browser bundle rebuilt.
+
+### Tests
+
+- All checks pass, including the 50-row page and fixed lane viewport.
 ## [1.0.48] - 2026-12-06
 
 ### Fixed
