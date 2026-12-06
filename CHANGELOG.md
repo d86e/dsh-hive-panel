@@ -67,6 +67,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - All checks pass, including the 50-row page and fixed lane viewport.
+### Published
+
+- npm: `dsh-hive-panel@1.0.49` on 2026-12-06.
+
 ## [1.0.48] - 2026-12-06
 
 ### Fixed
