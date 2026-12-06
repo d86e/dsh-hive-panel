@@ -124,6 +124,9 @@ for (const direct of ["'/api/events'", "'/api/tasks'", "'/api/status'", "'/api/a
 }
 assert.ok(clientSource.includes('retrySelected.menu'), 'the failed lane lost the retry-selected menu action')
 assert.ok(clientSource.includes('retrySelected.mixed'), 'mixed selections are not rejected with a readable reason')
+assert.ok(clientSource.includes('LANE_MIN_VIEWPORT'), 'a collapsed lane viewport is not floored to eight rows')
+assert.ok(clientSource.includes('min-height: 420px'), 'a lane can still be squeezed to zero height')
+assert.ok(clientSource.includes('limit=" + String(LANE_PAGE_SIZE)'), 'lane pages must request the shared 50-row size')
 assert.equal(clientSource.includes('supervisorInlineToggle'), false, 'the supervisor status text must not render an extra toggle')
 assert.equal(clientSource.includes('hive-supervisor-inline-toggle'), false, 'the duplicate supervisor toggle class must be gone')
 assert.equal(clientSource.includes('data-next-action'), false, 'the status text must not publish a second supervisor action')
