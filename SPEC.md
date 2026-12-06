@@ -83,11 +83,14 @@ is used only when it is actually shorter than the full role). `/queen on` re-arm
 the full injection.
 **Degraded transport.** Each split route is optional at runtime. When
 `/api/events` answers 404/405/501 or a non-JSON (plain-text) body, the renderer marks
-the panel degraded and rebuilds event pages from `/api/hive?op=snapshot` (events +
-eventTotal). When `/api/action` is unavailable, batch mutations fall back to
-`/api/hive?op=action&name=...` (tasks-rm -> per-id `remove`; events-prune/delete use
-their single-action names). JSON errors from a working route never trigger the
-fallback. A degraded panel shows the `status.degraded` badge and a one-time toast.
+the panel degraded and reuses the exact same handlers through the legacy
+`/api/hive?op=events` route (`cursor`/`after`/`kind`/`limit`/`before`). When
+`/api/action` is unavailable, batch mutations call `/api/hive?op=batch` with the
+same `{ op, ids?, before? }` body (tasks-rm, events-delete, events-prune). JSON errors
+from a working route never trigger the fallback. A degraded panel shows the
+`status.degraded` badge (hover = `status.degradedHint`) and a one-time toast.
+The DSH mount builds query-less routes with `?sessionId=`; the previous `&` suffix
+produced plain-404 URLs such as `/api/status&sessionId=...`.
 
 **Route diagnostics.** Route registration is wrapped once per process: a rejected or
 duplicate exact path is logged as `[hive-panel] route registration failed: {...}` and

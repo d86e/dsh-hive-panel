@@ -229,9 +229,10 @@ appends a `panel_batch` audit event. `events-delete` rewrites events.jsonl atomi
 implemented; read-only mounts reject batches.
 
 If a split route is missing in a running host (plain `404 not found`), the panel
-degrades instead of breaking: event pages are rebuilt from the snapshot and batch
-mutations retry through the single `/api/hive?op=action` route, with a degraded
-badge in the top bar. One-time registration diagnostics name any rejected route.
+degrades instead of breaking: event pages reuse the same handlers through
+`/api/hive?op=events` and batch mutations through `/api/hive?op=batch` (the top-bar
+badge shows `degraded` and explains itself on hover). One-time registration
+diagnostics name any rejected route.
 
 Executables are probed once at mount and cached: local `config.bins` / Hive env overrides,
 then this package's own dependency bins (`node_modules/.bin`; the plugin declares

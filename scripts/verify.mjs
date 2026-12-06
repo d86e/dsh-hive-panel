@@ -108,6 +108,14 @@ assert.ok(clientSource.includes('hive-limits-runtime'), 'the renderer never show
 assert.ok(clientSource.includes('loaded + " / " + total'), 'the renderer never shows loaded/total lane counts')
 assert.ok(clientSource.includes('missing: true'), 'the renderer never renders a dependency placeholder for a missing task')
 assert.ok(clientSource.includes('hive-action-placeholder'), 'the renderer lost the first-frame toolbar placeholder')
+assert.equal(clientSource.includes("'/api/status' + suffix"), false, 'direct routes must not append &sessionId to the path')
+assert.ok(clientSource.includes('queryPrefix'), 'direct routes must use ?sessionId=')
+assert.ok(clientSource.includes('legacyEventsUrl'), 'the renderer must know the legacy op=events route')
+assert.ok(clientSource.includes("?op=batch"), 'the renderer must know the legacy op=batch route')
+assert.ok(clientSource.includes('status.degradedHint'), 'the degraded badge must carry a hover hint')
+assert.ok(clientSource.includes('friendlyDetail'), 'action failures must be humanised before display')
+assert.ok(clientSource.includes('errors.unavailable'), 'degraded failures need a human unavailable message')
+assert.ok(clientSource.includes('legacyEventPage') && clientSource.includes('fallbackBatch'), 'the degraded flow must call the legacy op=events/op=batch handlers')
 assert.ok(clientSource.includes('retrySelected.menu'), 'the failed lane lost the retry-selected menu action')
 assert.ok(clientSource.includes('retrySelected.mixed'), 'mixed selections are not rejected with a readable reason')
 assert.equal(clientSource.includes('supervisorInlineToggle'), false, 'the supervisor status text must not render an extra toggle')
@@ -937,37 +945,16 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(panel.eventsFallbackRequired(jsonResponse(500)), false, 'a JSON error is not a degraded route')
   assert.equal(panel.eventsFallbackRequired(jsonResponse(200)), false, 'a healthy JSON route must not fall back')
 
-  const snapshotPage = panel.snapshotEventsPage({
-    eventTotal: 6,
-    events: [
-      { ts: '2026-01-06T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c1' },
-      { ts: '2026-01-05T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c1' },
-      { ts: '2026-01-04T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c2' },
-      { ts: '2026-01-03T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c2' },
-    ],
-  }, { cursor: 1, limit: 2 })
-  assert.equal(snapshotPage.total, 6, 'the fallback keeps the server event total')
-  assert.equal(snapshotPage.items.length, 2)
-  assert.equal(snapshotPage.cursor, 3)
-  assert.equal(snapshotPage.nextCursor, 3)
-  assert.equal(snapshotPage.hasMore, true)
-  const kinds = panel.snapshotEventsPage({ eventTotal: 4, events: [
-    { ts: '2026-01-02T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c3' },
-    { ts: '2026-01-01T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c3' },
-  ] }, { kind: 'task_done', cursor: 0, limit: 5 })
-  assert.equal(kinds.items.length, 1, 'the fallback honours the kind filter')
-  assert.equal(kinds.kind, 'task_done')
-
-  const removePlan = panel.batchFallbackPlan('tasks-rm', { ids: ['c1', 'c2'] })
-  assert.deepEqual(removePlan, [
-    { name: 'remove', body: { id: 'c1' } },
-    { name: 'remove', body: { id: 'c2' } },
-  ], 'batch delete must fall back to per-id /api/hive?op=action&name=remove with the right ids')
-  const prunePlan = panel.batchFallbackPlan('events-prune', { before: '2026-01-01T00:00:00.000Z' })
-  assert.deepEqual(prunePlan, [
-    { name: 'events-prune', body: { before: '2026-01-01T00:00:00.000Z' } },
-  ])
-  assert.equal(panel.batchFallbackPlan('unknown-op', {}), null)
+  const legacyUrl = panel.legacyEventUrl("/api/hive?op=events&sessionId=s-legacy", {
+    after: "json-key", kind: "task_done", limit: 2,
+  })
+  assert.equal(legacyUrl, "/api/hive?op=events&sessionId=s-legacy&after=json-key&limit=2&kind=task_done", "the legacy event URL must carry after/kind/limit")
+  assert.equal(panel.legacyEventUrl("/api/hive?op=events", { cursor: 0 }), "/api/hive?op=events&cursor=0")
+  assert.deepEqual(panel.legacyBatchBody("tasks-rm", { ids: ["c1"] }), { op: "tasks-rm", ids: ["c1"] }, "the legacy batch body reuses the exact /api/action body")
+  assert.equal(panel.humanizeErrorMessage('{"error":{"code":"hive/read-only","message":"Repository is read-only"}}'), "Repository is read-only", "raw JSON errors must become a human message")
+  assert.equal(panel.humanizeErrorMessage('{"error":"boom"}'), "boom")
+  assert.equal(panel.humanizeErrorMessage("not found"), "not found")
+  assert.equal(panel.humanizeErrorMessage(""), "")
 
   // A rejected route registration must be logged, must not abort apply, and
   // later routes (notably /api/action) must still register.
@@ -991,6 +978,50 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(joined, /routes: /, 'one registration diagnostic line must be logged')
   ok('client fallback (404/plain-text => snapshot + per-action) and host route diagnostics are tested; a rejected route is logged without aborting the remaining routes')
 }
+// ── 6j. legacy /api/hive?op=events and ?op=batch ───────────────────────────
+{
+  const legacyRepo = join(fixture, 'legacy-repo')
+  mkdirSync(join(legacyRepo, '.hive'), { recursive: true })
+  const legacyEvents = [
+    { ts: '2026-02-01T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c1' },
+    { ts: '2026-02-02T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c1' },
+    { ts: '2026-02-03T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c2' },
+  ]
+  writeFileSync(join(legacyRepo, '.hive', 'events.jsonl'), legacyEvents.map(event => JSON.stringify(event)).join('\n') + '\n')
+  const shim = createCtx({
+    live: new Map([['s-legacy', { id: 's-legacy', header: { id: 's-legacy', cwd: legacyRepo } }]]),
+    cwdOf: () => legacyRepo,
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const page = await call(route, { query: { op: 'events', sessionId: 's-legacy', limit: 2 } })
+  assert.equal(page.status, 200)
+  assert.equal(page.body.items.length, 2, 'op=events must page like /api/events')
+  assert.equal(page.body.total, 3)
+  const newestKey = JSON.stringify([legacyEvents[2].ts, legacyEvents[2].kind, legacyEvents[2].actor, legacyEvents[2].task])
+  const afterPage = await call(route, { query: { op: 'events', sessionId: 's-legacy', after: newestKey, limit: 10 } })
+  assert.equal(afterPage.status, 200)
+  assert.deepEqual(afterPage.body.items, [], 'the after-key poll returns only events newer than the key')
+  const kindPage = await call(route, { query: { op: 'events', sessionId: 's-legacy', kind: 'task_done', limit: 10 } })
+  assert.equal(kindPage.status, 200)
+  assert.ok(kindPage.body.items.every(event => event.kind === 'task_done'))
+  const beforePage = await call(route, { query: { op: 'events', sessionId: 's-legacy', before: legacyEvents[2].ts } })
+  assert.equal(beforePage.body.count, 2, 'op=events before returns the prune-preview count')
+  const deleted = await call(route, { method: 'POST', query: { op: 'batch', sessionId: 's-legacy' }, body: { op: 'events-delete', ids: [newestKey] } })
+  assert.equal(deleted.status, 200)
+  assert.equal(deleted.body.ok, true)
+  assert.equal(deleted.body.results[0].ok, true)
+  const rm = await call(route, { method: 'POST', query: { op: 'batch', sessionId: 's-legacy' }, body: { op: 'tasks-rm', ids: ['c1'] } })
+  assert.equal(rm.status, 200)
+  assert.equal(rm.body.results[0].ok, true, 'op=batch tasks-rm reuses the /api/action logic')
+  const pruned = await call(route, { method: 'POST', query: { op: 'batch', sessionId: 's-legacy' }, body: { op: 'events-prune', before: '2026-02-02T00:00:00.000Z' } })
+  assert.equal(pruned.status, 200)
+  assert.equal(pruned.body.results[0].ok, true, 'op=batch events-prune reuses the /api/action logic')
+  const wrongMethod = await call(route, { method: 'POST', query: { op: 'events', sessionId: 's-legacy' }, body: {} })
+  assert.equal(wrongMethod.status, 405)
+  ok('legacy /api/hive?op=events pages/after/kind/before and ?op=batch reuses tasks-rm, events-delete and events-prune')
+}
+
 // ── 6f. batch mutations (/api/action) ──────────────────────────────────────
 {
   const batchRepo = join(fixture, 'batch-repo')
