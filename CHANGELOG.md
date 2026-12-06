@@ -70,6 +70,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - 65 checks pass, including the corrected URL join and the legacy op fallback.
+### Published
+
+- npm: `dsh-hive-panel@1.0.47` on 2026-12-06.
+
 ## [1.0.46] - 2026-12-06
 
 ### Fixed
