@@ -67,6 +67,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - All checks pass, including the collapsed-parent fallback and the 8-row floor.
+### Published
+
+- npm: `dsh-hive-panel@1.0.50` on 2026-12-06.
+
 ## [1.0.49] - 2026-12-06
 
 ### Changed
