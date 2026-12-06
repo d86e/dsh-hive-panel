@@ -108,7 +108,7 @@ assert.ok(clientSource.includes('loaded + " / " + total'), 'the renderer never s
 assert.ok(clientSource.includes('missing: true'), 'the renderer never renders a dependency placeholder for a missing task')
 assert.ok(clientSource.includes('hive-action-placeholder'), 'the renderer lost the first-frame toolbar placeholder')
 assert.ok(clientSource.includes('retrySelected.menu'), 'the failed lane lost the retry-selected menu action')
-assert.ok(clientSource.includes('retrySelected.skipped'), 'non-failed selected rows are not reported as skipped')
+assert.ok(clientSource.includes('retrySelected.mixed'), 'mixed selections are not rejected with a readable reason')
 assert.equal(clientSource.includes('supervisorInlineToggle'), false, 'the supervisor status text must not render an extra toggle')
 assert.equal(clientSource.includes('hive-supervisor-inline-toggle'), false, 'the duplicate supervisor toggle class must be gone')
 assert.equal(clientSource.includes('data-next-action'), false, 'the status text must not publish a second supervisor action')
