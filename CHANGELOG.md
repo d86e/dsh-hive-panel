@@ -51,6 +51,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.46] - 2026-12-06
+
+### Fixed
+
+- Route registration is guarded: a failed registration no longer aborts the whole
+  plugin apply, and the registered routes are logged once instead of on every request.
+- A host without the split `/api/events` / `/api/action` routes (plain 404) degrades the
+  renderer to the legacy `/api/hive` snapshot/action endpoints instead of breaking the
+  board.
+
+### Tests
+
+- 64 checks pass, including the guarded registration and the 404 fallback path.
 ## [1.0.45] - 2026-12-06
 
 ### Changed
