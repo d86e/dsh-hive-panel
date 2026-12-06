@@ -41,6 +41,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.42] - 2026-12-06
+
+### Added
+
+- Renderer re-synced from hive-panel 1.0.32: retry every failed task from the
+  failed-lane menu with a count confirmation, one-by-one retries and a partial-failure
+  summary. Browser bundle rebuilt.
+
+### Tests
+
+- 63 checks pass, including the synced retry-all action.
 ## [1.0.41] - 2026-12-06
 
 ### Fixed
