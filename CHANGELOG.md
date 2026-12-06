@@ -19,6 +19,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The panel now degrades instead of failing when the split event/action routes are
+  absent in a running host: event pages fall back to `/api/hive?op=snapshot` and
+  batch mutations fall back to `/api/hive?op=action`, with a visible degraded badge
+  (JSON errors from a working route never degrade).
+- Exact-route registration is guarded and logged once per process
+  (`[hive-panel] route registration failed: {...}` and a final
+  `[hive-panel v<version>] routes: [...]` line). A duplicate/rejected path no longer
+  aborts the remaining routes, and the log names the path, methods, requestBody and
+  register error for live diagnosis.
+
 - Renderer re-synced from hive-panel 1.0.30 (final renderer 99e4560, plus 48a863b/ccc8fae) : incremental event polls
   use after-key de-duplication and reload on a dropped window, batch replies handle
   204/205 and empty bodies, role limits show their source, lane headers show

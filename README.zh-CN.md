@@ -168,6 +168,10 @@ DSH 宿主进程
 
 面板的 host 半不存任何状态。女王模式只是宿主进程里的内存开关，重启即退出（fail-safe），也不会改动会话日志；设置里保存的角色并发上限由 `dsh-hive-runner` 写入仓库的 `.hive/limits.json`；浏览器半只在 `localStorage` 里记「女王提示已关闭」。
 
+运行中的宿主若缺少拆分路由（纯文本 `404 not found`），面板会降级而非报错：事件页从
+snapshot 重建、批量动作回退到单动作 `/api/hive?op=action`，顶栏显示降级标记；注册被拒的
+路由会输出一次性诊断日志。
+
 可执行文件在挂载时探测一次并缓存：本机 `config.bins`/Hive 环境变量 → **面板自身依赖的 bin**
 （`node_modules/.bin`；package.json 已声明 `@d86e/hive`/`hive-tasks`/`hive-runner`/`hive-consensus`/
 `merge-on-commit`，npm 安装即自带 CLI）→ 用户 PATH → `npx`。产品默认不含绝对路径；探测确认缺失时

@@ -81,6 +81,21 @@ the repository scope line, the workspace role, and the exit hint. The full role
 uses `formatQueenSummary()`, bounded by `QUEEN_SUMMARY_MAX_CHARS = 8192` (the summary
 is used only when it is actually shorter than the full role). `/queen on` re-arms
 the full injection.
+**Degraded transport.** Each split route is optional at runtime. When
+`/api/events` answers 404/405/501 or a non-JSON (plain-text) body, the renderer marks
+the panel degraded and rebuilds event pages from `/api/hive?op=snapshot` (events +
+eventTotal). When `/api/action` is unavailable, batch mutations fall back to
+`/api/hive?op=action&name=...` (tasks-rm -> per-id `remove`; events-prune/delete use
+their single-action names). JSON errors from a working route never trigger the
+fallback. A degraded panel shows the `status.degraded` badge and a one-time toast.
+
+**Route diagnostics.** Route registration is wrapped once per process: a rejected or
+duplicate exact path is logged as `[hive-panel] route registration failed: {...}` and
+does not abort the remaining routes; a final `[hive-panel v<version>] routes: [...]`
+line lists every path with its methods/requestBody and ok/error. DSH returns plain
+`404 not found` for an unregistered exact path (and for a method mismatch), so this
+line distinguishes a stale/unmounted build from a duplicate-path failure.
+
 **Malformed requests.** A request URL with malformed percent-encoding (or any
 invalid URL) is answered with `400 { ok:false, error:{ code:'hive/invalid-request',
 message } }` on every host route instead of throwing out of the fetch handler.

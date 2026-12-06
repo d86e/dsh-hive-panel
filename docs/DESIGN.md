@@ -175,6 +175,14 @@ interface ConnectionFetchRoute {
 | 未知 `op` | `400 { ok:false, error:{ code:'hive/unknown-op', message } }` |
 
 - `sessionId` 缺失/无法解析（活会话也没有 `sessionPersistence` 记录）返回 400。
+- **降级与路由诊断**：`/api/events` 返回 404/405/501 或纯文本时，渲染器标记降级并用
+  `/api/hive?op=snapshot` 重建事件页；`/api/action` 不可用时批量动作回退
+  `/api/hive?op=action&name=...`（tasks-rm → 逐 id remove，events-prune/delete 用单动作名）；
+  工作路由的 JSON 错误不降级。宿主每条路由注册包一次 try/catch：重复/被拒路径记录
+  `[hive-panel] route registration failed` 且不阻断后续路由，最后输出一次
+  `[hive-panel v<version>] routes: [...]`（path/methods/requestBody/ok/error），用于区分
+  旧进程未挂载与路径冲突。
+
 - **请求健壮性**：畸形 percent-encoding / 非法 URL 在每条 host 路由返回 `400 JSON`
   `hive/invalid-request`（不抛出、不 500 崩）；action/batch/status 的 bridge 异常折成
   JSON（action 走动作信封，其余 `hive/internal` 500）。
@@ -511,7 +519,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 63 checks passed
+# 64 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、

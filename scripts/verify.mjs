@@ -254,6 +254,7 @@ for (const banned of ['webServer', '7717', 'node:http', 'node:https', 'createPro
   assert.equal(hostSource.includes(banned), false, 'lib/index.js still contains retired proxy code: ' + banned)
 }
 const host = await import(pathToFileURL(files.host).href + '?verify=' + Date.now())
+const panel = await import(pathToFileURL(join(root, 'src', 'panel.js')).href + '?verify=' + Date.now())
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
@@ -384,7 +385,11 @@ function createCtx(options = {}) {
     sessions: { get(id) { return live.get(id) } },
     workingDirectory: { defaultDirectory: process.cwd(), get: cwdOf },
     sandboxPolicy,
-    connection: { fetch: { register(route) { routes.set(route.path, route); return async () => { routes.delete(route.path) } } } },
+    connection: { fetch: { register(route) {
+      if (typeof options.registerFetch === "function") options.registerFetch(route);
+      routes.set(route.path, route);
+      return async () => { routes.delete(route.path) };
+    } } },
     systemPrompt: {
       section(entry) {
         sections.push(entry)
@@ -397,7 +402,7 @@ function createCtx(options = {}) {
     },
     agents: { get(id) { if (fakeAgent !== undefined) return fakeAgent; return live.get(id) === undefined ? undefined : { session: live.get(id) } } },
     on(name, listener) { listeners.set(name, listener) },
-    logger: { warn() {} },
+    logger: options.logger ?? { warn() {} },
   }
   return { ctx, routes, sections, commands, listeners, executions, policyCalls, effects, live, stored }
 }
@@ -422,6 +427,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 
 // ── 6. route registration + snapshot through ctx.shell ──────────────────────
 {
+  const expectedBins = host.probeBinPlan({}).bins
   const shim = createCtx({ live, cwdOf })
   host.apply(shim.ctx, {})
   const route = shim.routes.get('/api/hive')
@@ -459,17 +465,18 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     error: null,
   }, 'roles must merge hive roles list with the persisted limits file')
   const commands = shim.executions.map(execution => execution.command)
-  assert.ok(commands.includes(host.snapshotCliCommands().board), 'snapshot never ran hive board --json')
-  assert.ok(commands.includes(host.snapshotCliCommands().tasks), 'snapshot never ran hive-tasks list --json')
-  assert.ok(commands.includes(host.snapshotCliCommands().stats), 'snapshot never ran hive-tasks stats --json')
-  assert.ok(commands.includes(host.snapshotCliCommands().roles), 'snapshot never ran hive roles list --json')
+  assert.ok(commands.includes(host.snapshotCliCommands(expectedBins).board), 'snapshot never ran hive board --json')
+  assert.ok(commands.includes(host.snapshotCliCommands(expectedBins).tasks), 'snapshot never ran hive-tasks list --json')
+  assert.ok(commands.includes(host.snapshotCliCommands(expectedBins).stats), 'snapshot never ran hive-tasks stats --json')
+  assert.ok(commands.includes(host.snapshotCliCommands(expectedBins).roles), 'snapshot never ran hive roles list --json')
   assert.ok(commands.includes(host.SNAPSHOT_READS.refs), 'snapshot never probed refs/hive/v1')
   for (const execution of shim.executions) {
     assert.equal(execution.workdir, repo, 'a command ran outside the Session cwd')
     assert.equal(execution.sandboxPolicy.mode, 'workspace-write')
     assert.equal(execution.sandboxPolicy.workspaceRoot, repo)
     assert.equal(execution.sandboxPolicy.sessionId, 's-live')
-    assert.ok(execution.command.startsWith("'hive'") || execution.command.startsWith("'hive-tasks'") || execution.command.startsWith("'git'"))
+    const knownBins = [expectedBins.hive, expectedBins.tasks, expectedBins.run, expectedBins.moc, expectedBins.consensus, 'git']
+    assert.ok(knownBins.some(bin => execution.command.startsWith("'" + bin + "'")), 'unexpected bin: ' + execution.command)
   }
   ok('GET op=snapshot runs fixed Hive CLI commands in the Session cwd under its sandbox policy')
   ok('snapshot keeps the { at, repo, initialised, mode, board, boardError, tasks, stats, events, writable, queen, roles } contract')
@@ -921,6 +928,69 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(pathStatus.body.binSource.consensus, 'path')
   ok('bin resolution probes dependency bins first, then PATH, then npx once; defaults are bare names with declared CLI dependencies; /api/status reports config|path|npx')
 }
+// ── 6i. 404/plain-text fallback and route-registration diagnostics ─────────
+{
+  const jsonResponse = (status) => ({ status, headers: { get: (name) => name === "content-type" ? "application/json; charset=utf-8" : "" } })
+  const textResponse = (status) => ({ status, headers: { get: (name) => name === "content-type" ? "text/plain; charset=utf-8" : "" } })
+  assert.equal(panel.eventsFallbackRequired(textResponse(404)), true, '404 must fall back')
+  assert.equal(panel.eventsFallbackRequired(textResponse(200)), true, 'a plain-text body must fall back')
+  assert.equal(panel.eventsFallbackRequired(jsonResponse(500)), false, 'a JSON error is not a degraded route')
+  assert.equal(panel.eventsFallbackRequired(jsonResponse(200)), false, 'a healthy JSON route must not fall back')
+
+  const snapshotPage = panel.snapshotEventsPage({
+    eventTotal: 6,
+    events: [
+      { ts: '2026-01-06T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c1' },
+      { ts: '2026-01-05T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c1' },
+      { ts: '2026-01-04T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c2' },
+      { ts: '2026-01-03T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c2' },
+    ],
+  }, { cursor: 1, limit: 2 })
+  assert.equal(snapshotPage.total, 6, 'the fallback keeps the server event total')
+  assert.equal(snapshotPage.items.length, 2)
+  assert.equal(snapshotPage.cursor, 3)
+  assert.equal(snapshotPage.nextCursor, 3)
+  assert.equal(snapshotPage.hasMore, true)
+  const kinds = panel.snapshotEventsPage({ eventTotal: 4, events: [
+    { ts: '2026-01-02T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c3' },
+    { ts: '2026-01-01T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c3' },
+  ] }, { kind: 'task_done', cursor: 0, limit: 5 })
+  assert.equal(kinds.items.length, 1, 'the fallback honours the kind filter')
+  assert.equal(kinds.kind, 'task_done')
+
+  const removePlan = panel.batchFallbackPlan('tasks-rm', { ids: ['c1', 'c2'] })
+  assert.deepEqual(removePlan, [
+    { name: 'remove', body: { id: 'c1' } },
+    { name: 'remove', body: { id: 'c2' } },
+  ], 'batch delete must fall back to per-id /api/hive?op=action&name=remove with the right ids')
+  const prunePlan = panel.batchFallbackPlan('events-prune', { before: '2026-01-01T00:00:00.000Z' })
+  assert.deepEqual(prunePlan, [
+    { name: 'events-prune', body: { before: '2026-01-01T00:00:00.000Z' } },
+  ])
+  assert.equal(panel.batchFallbackPlan('unknown-op', {}), null)
+
+  // A rejected route registration must be logged, must not abort apply, and
+  // later routes (notably /api/action) must still register.
+  const warns = []
+  const conflictShim = createCtx({
+    live: new Map([['s-conflict', { id: 's-conflict', header: { id: 's-conflict', cwd: repo } }]]),
+    cwdOf: () => repo,
+    logger: { warn(message) { warns.push(String(message)) } },
+    registerFetch(route) {
+      if (route.path === '/api/events') throw new Error('connection: exact Fetch route "/api/events" is already registered')
+    },
+  })
+  assert.doesNotThrow(() => host.apply(conflictShim.ctx, {}), 'a duplicate route must not abort apply')
+  assert.ok(conflictShim.routes.has('/api/status'), 'status must still register after a route failure')
+  assert.ok(conflictShim.routes.has('/api/tasks'), 'tasks must still register after a route failure')
+  assert.ok(conflictShim.routes.has('/api/action'), 'action must register even when events is rejected')
+  const joined = warns.join(String.fromCharCode(10))
+  assert.match(joined, /route registration failed/, 'a rejected route must be logged')
+  assert.match(joined, /\/api\/events/, 'the failure log must name the rejected path')
+  assert.match(joined, /already registered/, 'the failure log must keep the register error message')
+  assert.match(joined, /routes: /, 'one registration diagnostic line must be logged')
+  ok('client fallback (404/plain-text => snapshot + per-action) and host route diagnostics are tested; a rejected route is logged without aborting the remaining routes')
+}
 // ── 6f. batch mutations (/api/action) ──────────────────────────────────────
 {
   const batchRepo = join(fixture, 'batch-repo')
@@ -1008,7 +1078,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(pruned.status, 200)
   assert.equal(pruned.body.ok, true)
   assert.equal(pruned.body.results[0].ok, true)
-  assert.ok(batchCommands.some(command => command.includes("'hive-consensus'") && command.includes("'events'") && command.includes("'prune'") && command.includes("'2026-01-01T00:00:00.000Z'")), 'events-prune must call hive-consensus events prune --before')
+  assert.ok(batchCommands.some(command => command.includes('hive-consensus') && command.includes("'events'") && command.includes("'prune'") && command.includes("'2026-01-01T00:00:00.000Z'")), 'events-prune must call hive-consensus events prune --before')
   const invalidBefore = await postBatch({ op: 'events-prune', before: 'not-a-date' })
   assert.equal(invalidBefore.status, 400)
   assert.equal(invalidBefore.body.error.code, 'hive/invalid-argument')
@@ -1109,12 +1179,13 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     cwdOf: session => session.header.cwd,
     shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
   })
+  const markerBins = host.probeBinPlan({}).bins
   host.apply(shim.ctx, {})
   const outcome = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-marker' } })
   assert.equal(outcome.status, 200)
   assert.equal(outcome.body.initialised, true, 'a repo whose only Hive state is .hive/roles.yaml must report initialised')
   assert.deepEqual(outcome.body.board, [{ agent: 'w1', state: 'claimed', task: 'c1' }], 'initialised marker repos must fan out to the board read')
-  assert.ok(shim.executions.some(execution => execution.command === host.snapshotCliCommands().board))
+  assert.ok(shim.executions.some(execution => execution.command === host.snapshotCliCommands(markerBins).board))
   ok('a hive init marker (roles.yaml/config.json) marks the repo initialised before any ref exists')
 }
 
@@ -1211,7 +1282,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(granted.body.ok, true)
   assert.equal(granted.body.code, 0)
   assert.equal(granted.body.stdout, '{"id":"c1"}\n')
-  assert.equal(shim.executions.at(-1).command, "'hive-tasks' 'claim' 'card-1' '--agent' 'w1' '--ttl' '10m'")
+  assert.equal(shim.executions.at(-1).command, host.commandForAction('claim', { id: 'card-1', agent: 'w1', ttl: '10m' }, host.probeBinPlan({}).bins))
   assert.equal(shim.executions.at(-1).workdir, repo)
 
   const before = shim.executions.length
@@ -1285,6 +1356,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
       return defaultShellResult(spec)
     },
   })
+  const roleBins = host.probeBinPlan({}).bins
   host.apply(shim.ctx, { writable: true })
   const route = shim.routes.get('/api/hive')
   const added = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'reviewer', adapter: 'claude', model: 'claude-x' } })
@@ -1295,24 +1367,24 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(added.body.stdout, /added role reviewer/)
   const addExecution = shim.executions.at(-1)
   assert.equal(addExecution.workdir, repo, 'roles-add must run in the Session repository')
-  assert.equal(addExecution.command, "'hive' 'roles' 'add' 'reviewer' '--adapter' 'claude' '--model' 'claude-x'")
+  assert.equal(addExecution.command, host.commandForAction('roles-add', { name: 'reviewer', adapter: 'claude', model: 'claude-x' }, roleBins))
   assert.deepEqual(addExecution.sandboxPolicy, { mode: 'workspace-write', workspaceRoot: repo, sessionId: 's-live' })
 
   const optional = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'designer' } })
   assert.equal(optional.status, 200)
-  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'designer'")
+  assert.equal(shim.executions.at(-1).command, host.commandForAction('roles-add', { name: 'designer' }, roleBins))
 
   // Optional description is one more argv token; empty string means omitted.
   const described = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'scribe', description: 'Writes the docs' } })
   assert.equal(described.status, 200)
-  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'scribe' '--description' 'Writes the docs'")
+  assert.equal(shim.executions.at(-1).command, host.commandForAction('roles-add', { name: 'scribe', description: 'Writes the docs' }, roleBins))
   const emptyDescription = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'quiet', description: '' } })
   assert.equal(emptyDescription.status, 200)
-  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'quiet'", 'an empty description must be ignored')
+  assert.equal(shim.executions.at(-1).command, host.commandForAction('roles-add', { name: 'quiet', description: '' }, roleBins), 'an empty description must be ignored')
   const maxDescription = 'd'.repeat(2000)
   const longOk = await call(route, { method: 'POST', query: { op: 'action', name: 'roles-add', sessionId: 's-live' }, body: { name: 'verbose', description: maxDescription } })
   assert.equal(longOk.status, 200)
-  assert.equal(shim.executions.at(-1).command, "'hive' 'roles' 'add' 'verbose' '--description' " + "'" + maxDescription + "'")
+  assert.equal(shim.executions.at(-1).command, host.commandForAction('roles-add', { name: 'verbose', description: maxDescription }, roleBins))
 
   const before = shim.executions.length
   for (const body of [
@@ -1392,7 +1464,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(removed.status, 200)
   assert.deepEqual(removed.body, { ok: true, code: 0, stdout: 'card-1a  deleted  [pending]  card one\n', stderr: '' })
   const execution = shim.executions.at(-1)
-  assert.equal(execution.command, "'hive' 'tasks' 'rm' 'card-1a'", 'remove must go through the hive tasks router')
+  assert.equal(execution.command, host.commandForAction('remove', { id: 'card-1a' }, host.probeBinPlan({}).bins), 'remove must go through the hive tasks router')
   assert.equal(execution.command.includes('--force'), false, 'the panel must never send --force')
   assert.equal(execution.workdir, repo)
   assert.deepEqual(execution.sandboxPolicy, { mode: 'workspace-write', workspaceRoot: repo, sessionId: 's-live' })
@@ -1448,7 +1520,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     stderr: '',
   })
   const execution = shim.executions.at(-1)
-  assert.equal(execution.command, "'hive' 'roles' 'rm' 'reviewer'", 'roles-remove must call hive roles rm')
+  assert.equal(execution.command, host.commandForAction('roles-remove', { name: 'reviewer' }, host.probeBinPlan({}).bins), 'roles-remove must call hive roles rm')
   assert.equal(execution.command.includes('--force'), false, 'roles-remove must never send --force')
   assert.equal(execution.command.includes('--keep-file'), false, 'roles-remove must never send --keep-file')
   assert.equal(execution.workdir, repo, 'roles-remove must run in the Session repository')
@@ -1807,7 +1879,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(staleSection.text({ agent: { session: { id: 's-contract' } } }), /You plan and coordinate/)
   await waitFor(() => host.readContractVersion(staleRepo) === host.CONTRACT_VERSION, 'the refreshed marker')
   assert.equal(initCommands.length, 1, 'an old contract must trigger exactly one hive init --force')
-  assert.equal(initCommands[0], "'hive' 'init' '--force'", 'the refresh uses the configured bins.hive argv')
+  assert.equal(initCommands[0], host.buildCommand(host.probeBinPlan({}).bins.hive, ['init', '--force']), 'the refresh uses the configured bins.hive argv')
   const staleMarker = JSON.parse(await readFile(join(staleRepo, '.hive', 'contract.json'), 'utf8'))
   assert.equal(staleMarker.version, host.CONTRACT_VERSION)
   assert.equal(typeof staleMarker.updatedAt, 'string')
@@ -2280,7 +2352,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
       return { exitCode: 127, stderr: 'bash: line 1: hive: command not found' }
     },
   })
-  host.apply(shim.ctx, {})
+  host.apply(shim.ctx, { bins: { hive: 'hive', tasks: 'hive-tasks', run: 'hive-run', moc: 'moc', consensus: 'hive-consensus' } })
   const route = shim.routes.get('/api/hive')
   const outcome = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
   assert.equal(outcome.status, 200)

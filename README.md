@@ -228,6 +228,11 @@ appends a `panel_batch` audit event. `events-delete` rewrites events.jsonl atomi
 `.bak` backup; `events-prune` calls `hive-consensus events prune`. `tasks-move` is not
 implemented; read-only mounts reject batches.
 
+If a split route is missing in a running host (plain `404 not found`), the panel
+degrades instead of breaking: event pages are rebuilt from the snapshot and batch
+mutations retry through the single `/api/hive?op=action` route, with a degraded
+badge in the top bar. One-time registration diagnostics name any rejected route.
+
 Executables are probed once at mount and cached: local `config.bins` / Hive env overrides,
 then this package's own dependency bins (`node_modules/.bin`; the plugin declares
 `@d86e/hive`, `hive-tasks`, `hive-runner`, `hive-consensus`, `merge-on-commit`, so npm

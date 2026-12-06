@@ -2231,6 +2231,8 @@ export const messages = Object.freeze({
     "stats.byRoleTitle": "by role: ",
     "status.actionFailed": "action failed",
     "status.disconnected": "disconnected",
+    "status.degraded": "degraded (snapshot fallback)",
+    "status.degradedHint": "The events/action routes are unavailable; using the snapshot fallback.",
     "loading.updating": "Updating",
     "loading.label": "Loading",
     "loading.slow": "Loading · waited {seconds}s",
@@ -2615,6 +2617,8 @@ export const messages = Object.freeze({
     "stats.byRoleTitle": "按角色：",
     "status.actionFailed": "操作失败",
     "status.disconnected": "连接断开",
+    "status.degraded": "已降级（快照回退）",
+    "status.degradedHint": "事件/动作路由不可用，已改用快照回退。",
     "loading.updating": "更新中",
     "loading.label": "加载中",
     "loading.slow": "正在读取 · 已等 {seconds}s",
@@ -4074,6 +4078,69 @@ function extractPlan(payload) {
  *   rerender: () => void
  * }}
  */
+/**
+ * Whether an event-route response must use the snapshot fallback. A 404/405/501
+ * means the split route is not mounted; a plain-text body (for example the
+ * connection layer's "not found") means it did not reach the JSON handler. A
+ * JSON error from a working route is never degraded.
+ * @param {Response|null} response
+ * @returns {boolean}
+ */
+export function eventsFallbackRequired(response) {
+  if (!response) return true
+  const status = Number(response.status) || 0
+  if (status === 404 || status === 405 || status === 501) return true
+  const headers = response.headers
+  const contentType = headers && typeof headers.get === "function"
+    ? String(headers.get("content-type") || "")
+    : ""
+  return contentType !== "" && !contentType.includes("json")
+}
+
+/**
+ * Build the same page shape as /api/events from a full snapshot's events list.
+ * Used only when the split event route is unavailable.
+ * @param {object} snapshot - /api/hive?op=snapshot payload.
+ * @param {{cursor?: number, limit?: number, kind?: string}} [params]
+ * @returns {{items: object[], total: number, cursor: number, nextCursor: number, hasMore: boolean, kind: string}}
+ */
+export function snapshotEventsPage(snapshot, params = {}) {
+  const all = normalizeEvents(Array.isArray(snapshot && snapshot.events) ? snapshot.events : [])
+  const kind = asString(params.kind)
+  const filtered = kind === "" ? all : all.filter((event) => String(event.kind || "") === kind)
+  const total = asCount(snapshot && snapshot.eventTotal, filtered.length)
+  const limit = Math.max(1, Math.min(200, asCount(params.limit, 80)))
+  const cursor = Math.max(0, asCount(params.cursor, 0))
+  const items = filtered.slice(cursor, cursor + limit)
+  const next = cursor + items.length
+  return { items, total, cursor: next, nextCursor: next, hasMore: next < total, kind }
+}
+
+/**
+ * Translate a batch mutation into the per-action fallback shape used by
+ * /api/hive?op=action (the older single-action route). Returns null when the
+ * operation has no single-action equivalent.
+ * @param {string} op
+ * @param {object} payload
+ * @returns {Array<{name: string, body: object}>|null}
+ */
+export function batchFallbackPlan(op, payload = { body: {} }) {
+  const body = payload !== null && typeof payload === "object" ? payload : {}
+  if (op === "tasks-rm") {
+    const ids = Array.isArray(body.ids) ? body.ids : []
+    return ids.map((id) => ({ name: "remove", body: { id: String(id) } }))
+  }
+  if (op === "events-prune") {
+    const before = asString(body.before)
+    return before === "" ? null : [{ name: "events-prune", body: { before } }]
+  }
+  if (op === "events-delete") {
+    const ids = Array.isArray(body.ids) ? body.ids : []
+    return ids.map((id) => ({ name: "events-delete", body: { id: String(id) } }))
+  }
+  return null
+}
+
 export function mount(root, options = {}) {
   if (!root || typeof root.appendChild !== "function") {
     throw new TypeError("hive mount: root must be a DOM element");
@@ -4294,6 +4361,27 @@ export function mount(root, options = {}) {
   bar.appendChild(queenBadge);
 
   const statusNode = element(doc, "span", "hive-status", "");
+  let degradedMode = false;
+  /** Mark the panel as running on the snapshot fallback and show it once. */
+  function markDegraded() {
+    if (degradedMode) return;
+    degradedMode = true;
+    setStatus("status.degraded", "info");
+    try {
+      showToast("info", translate("status.degraded"), translate("status.degradedHint"));
+    } catch {
+      // The status badge is the durable signal; a toast failure is harmless.
+    }
+  }
+  /** Fetch one events page through the snapshot fallback. */
+  async function snapshotEventPage(params = {}) {
+    const response = await fetchImpl(snapshotUrl, { cache: "no-store", headers: { accept: "application/json" } });
+    if (!response || response.ok === false) throw new Error("snapshot fallback failed");
+    const snapshot = await response.json();
+    const page = snapshotEventsPage(snapshot, params);
+    markDegraded();
+    return page;
+  }
   bar.appendChild(statusNode);
 
   const loadingBadge = element(doc, "span", "hive-loading-badge is-hidden", translate("loading.label"));
@@ -4551,6 +4639,10 @@ export function mount(root, options = {}) {
       try {
         const url = eventsUrl + (eventsUrl.includes("?") ? "&" : "?") + "before=" + encodeURIComponent(before);
         const response = await fetchImpl(url, { cache: "no-store", headers: { accept: "application/json" } });
+        if (eventsFallbackRequired(response)) {
+          markDegraded();
+          return;
+        }
         if (!response || response.ok === false) return;
         const payload = await response.json();
         const count = asCount(payload && payload.count, -1);
@@ -4572,7 +4664,9 @@ export function mount(root, options = {}) {
       try {
         const url = eventsUrl + (eventsUrl.includes("?") ? "&" : "?") + "before=" + encodeURIComponent(before);
         const response = await fetchImpl(url, { cache: "no-store", headers: { accept: "application/json" } });
-        if (response && response.ok !== false) {
+        if (eventsFallbackRequired(response)) {
+          markDegraded();
+        } else if (response && response.ok !== false) {
           const payload = await response.json();
           const serverCount = asCount(payload && payload.count, -1);
           if (serverCount >= 0) count = serverCount;
@@ -4699,6 +4793,10 @@ export function mount(root, options = {}) {
    * @param {string} [kind] - visual kind (info/error).
    */
   function setStatus(key, kind) {
+    if (!key && degradedMode) {
+      key = "status.degraded";
+      kind = "info";
+    }
     statusKey = key || null;
     statusKind = kind || "info";
     const text = statusKey ? translate(statusKey) : "";
@@ -7564,11 +7662,13 @@ function renderMarkdownInto(doc, host, source) {
   }
 
   async function fallbackTaskBatch(op, payload) {
-    if (op !== "tasks-rm") return null;
-    const ids = Array.isArray(payload.ids) ? payload.ids : [];
+    const plan = batchFallbackPlan(op, payload);
+    if (plan === null) return null;
+    markDegraded();
     const results = [];
-    for (const id of ids) {
-      const result = await requestAction("remove", { id });
+    for (const step of plan) {
+      const result = await requestAction(step.name, step.body);
+      const id = step.body.id !== undefined ? step.body.id : step.body.before;
       results.push({ id, ok: result.ok === true, error: result.ok ? "" : actionErrorDetail(result.error) });
     }
     return results;
@@ -8922,7 +9022,12 @@ function renderMarkdownInto(doc, host, source) {
         cache: "no-store",
         headers: { accept: "application/json" },
       });
-      const payload = await readEventPagePayload(response);
+      let payload;
+      if (eventsFallbackRequired(response)) {
+        payload = await snapshotEventPage({ cursor, limit: 50, kind: "" });
+      } else {
+        payload = await readEventPagePayload(response);
+      }
       const items = normalizeEvents(payload.items);
       const total = asCount(payload.total, eventState.total);
       const next = asCount(payload.cursor, cursor + items.length);
@@ -9191,8 +9296,13 @@ function renderMarkdownInto(doc, host, source) {
     try {
       const url = eventsUrl + (eventsUrl.includes("?") ? "&" : "?") + "cursor=0&limit=80";
       const response = await fetchImpl(url, { cache: "no-store", headers: { accept: "application/json" } });
-      if (!response || response.ok === false) throw new Error("events failed");
-      const payload = await response.json();
+      let payload;
+      if (eventsFallbackRequired(response)) {
+        payload = await snapshotEventPage({ cursor: 0, limit: 80 });
+      } else {
+        if (!response || response.ok === false) throw new Error("events failed");
+        payload = await response.json();
+      }
       const items = normalizeEvents(Array.isArray(payload && payload.items) ? payload.items : []);
       eventState.initialized = true;
       eventState.repo = statusData ? asString(statusData.repo) : "";
@@ -9354,6 +9464,21 @@ function renderMarkdownInto(doc, host, source) {
       const url = eventsUrl + (eventsUrl.includes("?") ? "&" : "?") +
         "after=" + encodeURIComponent(after) + "&limit=50";
       const response = await fetchImpl(url, { cache: "no-store", headers: { accept: "application/json" } });
+      if (eventsFallbackRequired(response)) {
+        const payload = await snapshotEventPage({ cursor: 0, limit: 50 });
+        const items = normalizeEvents(Array.isArray(payload.items) ? payload.items : []);
+        const known = new Set(eventState.items.map((event) => eventKey(event)));
+        const fresh = items.filter((event) => !known.has(eventKey(event)));
+        if (fresh.length > 0) {
+          eventState.items = fresh.concat(eventState.items);
+          eventState.signature = "";
+          if (!destroyed && lastModel) {
+            renderEventHeader(lastModel);
+            renderEventRows();
+          }
+        }
+        return;
+      }
       if (!response || response.ok === false) return;
       const payload = await response.json();
       if (payload && payload.dropped === true) {
