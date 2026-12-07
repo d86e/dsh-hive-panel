@@ -29,6 +29,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
   The retired `--before-days` flag is never sent.
 
+## [2.0.9] - 2026-12-08
+
+### Changed
+
+- Renderer re-synced from hive-panel 2.0.8: the events list shows the task name only,
+  marks unknown and archived tasks explicitly, and never exposes a raw task id.
+  Browser bundle rebuilt.
+
+### Tests
+
+- All checks pass (70), including the title-only labels and the markers.
 ## [2.0.8] - 2026-12-08
 
 ### Changed
