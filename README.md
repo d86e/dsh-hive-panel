@@ -358,7 +358,7 @@ supervisor registration happens on the same first assembly.
   `await tools.hive_*`, not by assuming the tools are missing. It also defines the task-title
   rule: result only, at most 40 characters, no repository/stage prefix or numbering (the id
   carries the number; `ai/A5：…` is the rejected example). The
-  Card-worker Sessions are never injected or registered as the queen (the supervisor's
+  Task-worker Sessions are never injected or registered as the queen (the supervisor's
   `isWorkerSession(sessionId)`, or the parent/queen and subagent header markers), so they keep
   their normal write/edit/bash tools. The tool-boundary sentence is injected in English and
   Chinese, so an older `hive init` role file
