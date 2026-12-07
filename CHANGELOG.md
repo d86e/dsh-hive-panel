@@ -29,6 +29,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
   The retired `--before-days` flag is never sent.
 
+## [2.0.8] - 2026-12-08
+
+### Changed
+
+- Host read paths cache parsed status/snapshot responses by the tasks ref SHA plus
+  the events log stat, so repeated `/api/status` and `/api/snapshot` reads skip
+  re-parsing until the board or events log changes.
+- Cache entries are invalidated on every write action and on events-log growth.
+
+### Tests
+
+- 70 checks pass, including cache hit/invalidation for status and snapshot.
 ## [2.0.7] - 2026-12-08
 
 ### Changed
