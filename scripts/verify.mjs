@@ -125,6 +125,8 @@ for (const direct of ["'/api/events'", "'/api/tasks'", "'/api/status'", "'/api/a
 assert.ok(clientSource.includes('retrySelected.menu'), 'the failed lane lost the retry-selected menu action')
 assert.ok(clientSource.includes('retrySelected.mixed'), 'mixed selections are not rejected with a readable reason')
 assert.ok(clientSource.includes('LANE_MIN_VIEWPORT'), 'a collapsed lane viewport is not floored to eight rows')
+assert.ok(clientSource.includes('hive-supervisor-nodes'), 'the supervisor strip lost the peer node display')
+assert.ok(clientSource.includes('supervisor.nodeHeartbeat'), 'the peer tooltip no longer lists heartbeats')
 assert.ok(clientSource.includes('settings.tabOther'), 'the settings dialog lost the Other tab')
 assert.ok(clientSource.includes('runStealthMode'), 'the Other tab has no one-click stealth action')
 assert.ok(clientSource.includes('settings.stealthExcluded'), 'the stealth result does not render excluded paths')
