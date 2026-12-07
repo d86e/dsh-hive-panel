@@ -40,6 +40,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - All checks pass (70), including the bottom clearance and the no-jump load.
+### Published
+
+- npm: `dsh-hive-panel@2.0.10` on 2026-12-08.
+
 ## [2.0.9] - 2026-12-08
 
 ### Changed
