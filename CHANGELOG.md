@@ -70,6 +70,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - 67 checks pass, including the Other tab and the stealth argv mapping.
+### Published
+
+- npm: `dsh-hive-panel@1.0.52` on 2026-12-07.
+
 ## [1.0.51] - 2026-12-06
 
 ### Fixed
