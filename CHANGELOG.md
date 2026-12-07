@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- README (en + zh): the feature table now documents the Settings → Other **Archive** action (`hive gc --archive --before <ISO> --keep-events-mb 4`, default 90 days, archived task/event counts reported, claimed tasks untouched).
+
 ### Added
 
 - New `gc` action: body `{ beforeDays }` (default 90, 1..3650) runs
