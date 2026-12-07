@@ -29,6 +29,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
   The retired `--before-days` flag is never sent.
 
+## [2.0.10] - 2026-12-08
+
+### Fixed
+
+- Renderer re-synced from hive-panel 2.0.9: the events list reserves 56px at the
+  bottom so the last row is fully visible, and loading more does not jump the scroll
+  position. Browser bundle rebuilt.
+
+### Tests
+
+- All checks pass (70), including the bottom clearance and the no-jump load.
 ## [2.0.9] - 2026-12-08
 
 ### Changed
