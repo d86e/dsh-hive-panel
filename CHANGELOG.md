@@ -40,6 +40,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - All checks pass (70), including the title-only labels and the markers.
+### Published
+
+- npm: `dsh-hive-panel@2.0.9` on 2026-12-08.
+
 ## [2.0.8] - 2026-12-08
 
 ### Changed
