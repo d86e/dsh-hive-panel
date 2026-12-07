@@ -19,6 +19,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The `init` action maps the panel body `mode:"stealth"` to `hive init --stealth`
+  (option form); it never emits the invalid positional `hive init stealth`. Exact argv
+  assertions cover invocation and the executed shell command.
+
 - The DSH renderer now uses `/api/hive?op=...` for every read and write by default
   (GET snapshot/status/tasks/task/events/actions, POST action/batch). The op handlers
   reuse the split handlers, so paging/after/kind/limit and the batch body/results
