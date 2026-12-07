@@ -133,6 +133,8 @@ assert.ok(clientSource.includes('settings.stealthExcluded'), 'the stealth result
 assert.ok(clientSource.includes('settings.stealthSkipped'), 'the stealth result does not render skipped paths')
 assert.ok(clientSource.includes('settings.gcButton'), 'the Other tab lost the archive action')
 assert.ok(clientSource.includes('hive-gc-result'), 'the archive action has no result surface')
+assert.ok(clientSource.includes('settings.watchesTitle'), 'the Other tab lost cross-repo subscriptions')
+assert.ok(clientSource.includes('hive-watch-list'), 'the subscriptions have no list surface')
 assert.ok(clientSource.includes('AGENTS.md'), 'the stealth copy lost the AGENTS.md example')
 assert.equal(clientSource.includes('.AGENT.md'), false, 'the stealth copy must not use .AGENT.md')
 assert.ok(clientSource.includes('without touching the upstream .gitignore'), 'the stealth copy lost the upstream .gitignore clause')
@@ -286,8 +288,8 @@ const panel = await import(pathToFileURL(join(root, 'src', 'panel.js')).href + '
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
-assert.equal(host.ACTION_NAMES.length, 19)
-for (const name of ['init', 'gc', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
+assert.equal(host.ACTION_NAMES.length, 22)
+for (const name of ['init', 'gc', 'watch-add', 'watch-rm', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove', 'watch-add', 'watch-rm', 'watch-list']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 assert.ok(hostSource.includes("'--stealth'"), 'the init action no longer forwards --stealth')
@@ -1346,7 +1348,10 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(catalog.body.actions.includes('roles-add'))
   assert.ok(catalog.body.actions.includes('roles-remove'))
   assert.ok(catalog.body.actions.includes('remove'))
-  assert.equal(catalog.body.actions.length, 21)
+  assert.ok(catalog.body.actions.includes('watch-add'))
+  assert.ok(catalog.body.actions.includes('watch-rm'))
+  assert.ok(catalog.body.actions.includes('watch-list'))
+  assert.equal(catalog.body.actions.length, 24)
   for (const name of ['pause', 'resume', 'supervisor-pause', 'supervisor-pause-button']) {
     assert.equal(catalog.body.actions.includes(name), false, 'the host action catalog must not define supervisor buttons: ' + name)
   }
@@ -1501,6 +1506,99 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(claimed.body.error, /release or reopen/), 'the refusal must name the next step'
   assert.equal(claimed.body.archivedTasks, undefined, 'a failed gc must not claim archive counts')
   ok('gc action: --archive --before <now-beforeDays*86400s ISO> --keep-events-mb 4; parses archivedTasks/archivedEventsBytes/keptTasks and returns the claimed refusal readably')
+}
+// ── 9e. watch-add / watch-rm / watch-list ────────────────────────────────
+{
+  const addInvocation = host.actionInvocation('watch-add', {
+    name: 'contracts',
+    repo: '/abs/contracts',
+    ref: 'refs/heads/main',
+    paths: ['docs/a.md', 'src/api'],
+    createTasks: true,
+  })
+  assert.deepEqual(addInvocation, {
+    bin: 'hive',
+    argv: ['watch', 'add', '--name', 'contracts', '--repo', '/abs/contracts', '--ref', 'refs/heads/main',
+      '--paths', 'docs/a.md,src/api', '--create-tasks'],
+  }, 'watch-add must pass name/repo/ref/repeated paths/createTasks through')
+  const addDefault = host.actionInvocation('watch-add', {
+    name: 'contracts', repo: '/abs/contracts', ref: 'main', paths: ['a.md'],
+  })
+  assert.equal(addDefault.argv.includes('--create-tasks'), false, 'createTasks defaults to false')
+  assert.deepEqual(host.actionInvocation('watch-rm', { name: 'contracts' }), { bin: 'hive', argv: ['watch', 'rm', '--name', 'contracts'] })
+  assert.deepEqual(host.actionInvocation('watch-list', {}), { bin: 'hive', argv: ['watch', 'list', '--json'] })
+  for (const bad of [
+    { repo: '/r', ref: 'main', paths: ['a'] },
+    { name: 'w', ref: 'main', paths: ['a'] },
+    { name: 'w', repo: '/r', paths: ['a'] },
+    { name: 'w', repo: '/r', ref: 'main', paths: [] },
+    { name: 'w', repo: '/r', ref: 'main', paths: ['a'], createTasks: 'yes' },
+    { name: 'w', repo: '/r', ref: 'main', paths: ['-evil'] },
+    { name: 'w', repo: '/r', ref: 'main', paths: ['a,b'] },
+    { name: 'w', repo: '-evil', ref: 'main', paths: ['a'] },
+  ]) {
+    assert.throws(() => host.actionInvocation('watch-add', bad), 'invalid watch-add payload must be rejected: ' + JSON.stringify(bad))
+  }
+  assert.throws(() => host.actionInvocation('watch-rm', {}), /name/)
+
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'watch'") && spec.command.includes("'list'")) {
+        return { exitCode: 0, stdout: JSON.stringify({ watches: [{ name: 'contracts', repo: '/abs/contracts', ref: 'refs/heads/main', paths: ['docs/a.md'], createTasks: true }] }) + '\n' }
+      }
+      if (spec.command.includes("'watch'") && spec.command.includes("'add'")) {
+        return { exitCode: 0, stdout: 'watch contracts added\n' }
+      }
+      if (spec.command.includes("'watch'") && spec.command.includes("'rm'")) {
+        return { exitCode: 0, stdout: 'watch contracts removed\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const added = await call(route, { method: 'POST', query: { op: 'action', name: 'watch-add', sessionId: 's-live' }, body: {
+    name: 'contracts', repo: '/abs/contracts', ref: 'refs/heads/main', paths: ['docs/a.md'], createTasks: true,
+  } })
+  assert.equal(added.status, 200)
+  assert.equal(added.body.ok, true)
+  const addCommand = shim.executions.map(execution => execution.command).find(command => command.includes("'watch'"))
+  assert.ok(addCommand.includes("'watch' 'add' '--name' 'contracts' '--repo' '/abs/contracts' '--ref' 'refs/heads/main' '--paths' 'docs/a.md' '--create-tasks'"))
+  const removed = await call(route, { method: 'POST', query: { op: 'action', name: 'watch-rm', sessionId: 's-live' }, body: { name: 'contracts' } })
+  assert.equal(removed.status, 200)
+  assert.match(shim.executions.at(-1).command, /'watch' 'rm' '--name' 'contracts'/)
+  const list = await call(route, { method: 'POST', query: { op: 'action', name: 'watch-list', sessionId: 's-live' }, body: {} })
+  assert.equal(list.status, 200)
+  assert.equal(list.body.ok, true)
+  assert.deepEqual(list.body.watches, [{ name: 'contracts', repo: '/abs/contracts', ref: 'refs/heads/main', paths: ['docs/a.md'], createTasks: true }], 'watch-list must parse the JSON watches array')
+  assert.match(shim.executions.at(-1).command, /'watch' 'list' '--json'/)
+
+  const failing = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'watch'")
+      ? { exitCode: 1, stderr: 'hive: watch: no such watch: nope\n' }
+      : defaultShellResult(spec)),
+  })
+  host.apply(failing.ctx, { writable: true })
+  const failed = await call(failing.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'watch-rm', sessionId: 's-live' }, body: { name: 'nope' } })
+  assert.equal(failed.status, 400)
+  assert.equal(failed.body.ok, false)
+  assert.match(failed.body.error, /no such watch/, 'watch failures must keep a readable message')
+
+  const badJson = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'watch'") ? { exitCode: 0, stdout: 'not-json\n' } : defaultShellResult(spec)),
+  })
+  host.apply(badJson.ctx, { writable: true })
+  const invalidList = await call(badJson.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'watch-list', sessionId: 's-live' }, body: {} })
+  assert.equal(invalidList.status, 400)
+  assert.equal(invalidList.body.ok, false)
+  assert.match(invalidList.body.error, /invalid JSON/)
+  ok('watch-add/watch-rm/watch-list map to hive watch add/rm/list --json, validate and pass fields through, and expose parsed watches/readable errors')
 }
 // ── 9b. plan max-cards: 50 default, 0 = unlimited ───────────────────────────
 {
