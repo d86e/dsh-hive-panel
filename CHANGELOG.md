@@ -4,7 +4,31 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-07
+
+### Added
+
+- **Distributed node view.** The board renders the supervisor peers from the node
+  sync (name, role, online, current task, last activity, running count), and the
+  settings third tab "Other" offers one-click stealth mode mapped to
+  `hive init --stealth`.
+- The plugin declares the Hive CLIs as dependencies (`@d86e/hive`, `hive-tasks`,
+  `hive-runner`, `hive-consensus`, `merge-on-commit`), so a plain npm install ships
+  them; bin resolution probes the package bins, then PATH, then `npx`.
+
+### Fixed
+
+- The renderer uses `/api/hive?op=...` for every read and write by default, with the
+  split `/api/status|tasks|events|action` routes as optional embedder optimisations; a
+  failed direct call silently retries the legacy op without a degraded badge.
+- Persistent `/queen off`: the exit writes `.hive/queen-off` and startup/auto-activation
+  skip injection/registration until an explicit `/queen on`.
+
+### Tests
+
+- All checks pass, including the node view, stealth mapping, legacy-default transport and
+  persisted queen-off.
+
 
 ### Added
 
