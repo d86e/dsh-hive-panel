@@ -136,6 +136,7 @@ assert.ok(clientSource.includes('hive-gc-result'), 'the archive action has no re
 assert.ok(clientSource.includes('events.taskUnknown'), 'unknown event tasks have no label')
 assert.ok(clientSource.includes('events.taskArchived'), 'archived event tasks have no label')
 assert.equal(clientSource.includes('hive-event-task-id'), false, 'event rows must not render task ids')
+assert.ok(clientSource.includes('padding: 8px 10px 56px'), 'the event list lost its 56px bottom clearance')
 assert.ok(clientSource.includes('settings.watchesTitle'), 'the Other tab lost cross-repo subscriptions')
 assert.ok(clientSource.includes('hive-watch-list'), 'the subscriptions have no list surface')
 assert.ok(clientSource.includes('AGENTS.md'), 'the stealth copy lost the AGENTS.md example')
