@@ -133,6 +133,7 @@ assert.ok(clientSource.includes('settings.stealthExcluded'), 'the stealth result
 assert.ok(clientSource.includes('settings.stealthSkipped'), 'the stealth result does not render skipped paths')
 assert.ok(clientSource.includes('AGENTS.md'), 'the stealth copy lost the AGENTS.md example')
 assert.equal(clientSource.includes('.AGENT.md'), false, 'the stealth copy must not use .AGENT.md')
+assert.ok(clientSource.includes('without touching the upstream .gitignore'), 'the stealth copy lost the upstream .gitignore clause')
 assert.ok(clientSource.includes('min-height: 420px'), 'a lane can still be squeezed to zero height')
 assert.ok(clientSource.includes('limit=" + String(LANE_PAGE_SIZE)'), 'lane pages must request the shared 50-row size')
 assert.equal(clientSource.includes('supervisorInlineToggle'), false, 'the supervisor status text must not render an extra toggle')
