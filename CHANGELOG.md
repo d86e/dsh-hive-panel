@@ -54,6 +54,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `hive/invalid-request` 400 instead of escaping the fetch handler; action, batch and
   light-route exceptions are folded into JSON errors as well.
 
+### Documentation
+
+- README (en + zh): the feature table now documents the distributed node view (one dot per
+  peer node with an "N nodes" label and a per-node tooltip) and the one-click stealth mode in
+  the Settings dialog's Other section (`hive init --stealth`, then excluded/skipped paths;
+  requires `writable`).
+
 ### Removed
 
 - The token telemetry added in 1.0.36 (`queenInjection` / `promptCache` status
