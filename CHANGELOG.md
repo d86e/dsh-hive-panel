@@ -60,6 +60,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fields) is removed. The real optimization stays: the queen role is injected in
   full once, later assemblies use the bounded ≤8K-character summary.
 
+## [1.0.52] - 2026-12-07
+
+### Added
+
+- Renderer re-synced from hive-panel 1.0.40: a third "Other" settings tab with
+  one-click stealth mode that maps to `init --stealth`. Browser bundle rebuilt.
+
+### Tests
+
+- 67 checks pass, including the Other tab and the stealth argv mapping.
 ## [1.0.51] - 2026-12-06
 
 ### Fixed
