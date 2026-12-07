@@ -259,8 +259,9 @@ touching the shell. Task rows in the snapshot omit `lastRun` (details are id-onl
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry renew mode learn recall verdict run
-commit doctor gc roles-add roles-remove remove` (19 allowlisted actions) plus the
-host-memory actions `queen-on` and `queen-off` (21 names in the `op=actions` catalog).
+commit doctor gc roles-add roles-remove remove watch-add watch-rm watch-list` (22
+allowlisted actions) plus the host-memory actions `queen-on` and `queen-off` (24
+names in the `op=actions` catalog).
 `plan` is the only action that sends `--max-cards`: the host builds
 `hive-run plan --goal <goal> --max-cards <n>`, with `n` defaulting to 50; `0` means
 no limit and is forwarded unchanged, and `apply: true` appends `--apply` for the
@@ -268,7 +269,10 @@ write pass. `gc` runs `hive gc --archive --before <ISO> --keep-events-mb 4`, whe
 `ISO = now - beforeDays * 86400s` (default 90 days, 1..3650); a successful envelope
 adds `archivedTasks`, `archivedEventsBytes` and `keptTasks` parsed from the output,
 and a refusal (for example claimed tasks) keeps the CLI's readable message in
-`stderr`/`error`.
+`stderr`/`error`. Watch actions map to `hive watch add --name <name> --repo <repo>
+--ref <ref> --paths <a,b> [--create-tasks]`, `hive watch rm --name <name>` and
+`hive watch list --json`; `watch-list` exposes the parsed `watches` array and watch
+failures keep the CLI's readable message.
 
 ### 6.1 `roles-add`
 

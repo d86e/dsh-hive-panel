@@ -298,8 +298,9 @@ child_process 会绕过 Session sandbox mode、凭证擦除、超时/输出上�
 | --- | --- |
 | 快照 | `hive board --json`、`hive-tasks list --json`、`hive-tasks stats --json`、`hive roles list --json` |
 | 快照探针 | `git for-each-ref --format=%(refname) refs/hive/v1`、`git cat-file -p refs/hive/v1/mode` |
-| 动作 | `init add plan claim done fail retry renew mode learn recall verdict run commit doctor gc roles-add roles-remove remove` |
+| 动作 | `init add plan claim done fail retry renew mode learn recall verdict run commit doctor gc roles-add roles-remove remove watch-add watch-rm watch-list` |
 | gc | `hive gc --archive --before <now-beforeDays*86400s ISO> --keep-events-mb 4`；解析成功输出的 `archivedTasks`/`archivedEventsBytes`/`keptTasks`，claimed 等失败保留 CLI 可读错误 |
+| watch | `hive watch add --name N --repo R --ref REF --paths a,b [--create-tasks]`、`hive watch rm --name N`、`hive watch list --json`；list 的 JSON `watches` 透出，失败保留可读错误 |
 
 `hive board --json` 失败（未执行、超时、非零退出、非法 JSON）时 `board` 保持 `[]`，
 `boardError` 携带退出状态和 stderr 等诊断；这样空看板与“读失败”不再混淆。
@@ -520,7 +521,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 68 checks passed
+# 69 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、

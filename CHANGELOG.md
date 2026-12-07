@@ -12,6 +12,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- New watch actions: `watch-add` (`{name, repo, ref, paths, createTasks}` →
+  `hive watch add --name .. --repo .. --ref .. --paths a,b [--create-tasks]`),
+  `watch-rm` (`{name}` → `hive watch rm --name ..`) and `watch-list`
+  (`hive watch list --json`, parsed into `watches`). Invalid fields are rejected
+  with `hive/invalid-argument`; CLI failures keep a readable message in `error`.
+
 - New `gc` action: body `{ beforeDays }` (default 90, 1..3650) runs
   `hive gc --archive --before <now-beforeDays*86400s ISO> --keep-events-mb 4`.
   Successful envelopes surface `archivedTasks`, `archivedEventsBytes` and
