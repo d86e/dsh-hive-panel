@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   capabilities.
 - Removed meta narration from the plugin docs; no code or behavior change in this
   release.
+### Published
+
+- npm: `dsh-hive-panel@2.0.4` on 2026-12-07.
+
 ## [2.0.3] - 2026-12-07
 
 ### Added
