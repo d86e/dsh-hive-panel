@@ -283,6 +283,7 @@ assert.equal(host.ACTION_NAMES.length, 18)
 for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
+assert.ok(hostSource.includes("'--stealth'"), 'the init action no longer forwards --stealth')
 ok('host half has no proxy code; exports the native route + action allowlist')
 
 // ── shim Context ────────────────────────────────────────────────────────────
@@ -1386,6 +1387,37 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   ok('actions validate every argument, quote argv tokens, and keep { ok, code, stdout, stderr }')
 }
 
+// ── 9c. init stealth mapping: mode:"stealth" => hive init --stealth ──────
+{
+  assert.deepEqual(
+    host.actionInvocation('init', { mode: 'stealth' }),
+    { bin: 'hive', argv: ['init', '--stealth'] },
+    'mode:"stealth" must map to the --stealth option',
+  )
+  assert.deepEqual(host.actionInvocation('init', { stealth: true }), { bin: 'hive', argv: ['init', '--stealth'] })
+  assert.deepEqual(host.actionInvocation('init', { mode: 'stealth', force: true }), { bin: 'hive', argv: ['init', '--stealth', '--force'] })
+  assert.equal(host.commandForAction('init', { mode: 'stealth' }), "'hive' 'init' '--stealth'")
+  assert.equal(host.commandForAction('init', {}), "'hive' 'init'")
+  assert.equal(host.commandForAction('init', { mode: 'stealth' }).includes("'init' 'stealth'"), false, 'stealth must never be a positional argument')
+
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'init'") ? { exitCode: 0, stdout: 'hive init: ok' } : defaultShellResult(spec)),
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const initialized = await call(route, { method: 'POST', query: { op: 'action', name: 'init', sessionId: 's-live' }, body: { mode: 'stealth' } })
+  assert.equal(initialized.status, 200)
+  assert.equal(initialized.body.ok, true)
+  const initCommand = shim.executions.map(execution => execution.command).find(command => command.includes("'init'"))
+  assert.ok(initCommand, 'init action did not spawn hive init')
+  assert.ok(initCommand.includes("'--stealth'"), 'the executed argv must contain --stealth')
+  assert.equal(initCommand.includes("'init' 'stealth'"), false, 'the executed argv must not contain the positional stealth')
+  assert.match(initCommand, /'init' '--stealth'/)
+  assert.ok(clientSource.includes('mode: "stealth"'), 'the renderer must send mode:"stealth" to the host')
+  ok('init stealth mapping: the panel body mode:"stealth" executes hive init --stealth (option form, never positional)')
+}
 // ── 9b. plan max-cards: 50 default, 0 = unlimited ───────────────────────────
 {
   assert.equal(
