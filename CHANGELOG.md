@@ -28,6 +28,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - All checks pass, including the node view, stealth copy, legacy-default transport and
   persisted queen-off.
+### Published
+
+- npm: `dsh-hive-panel@2.0.3` on 2026-12-07.
+
 ## [2.0.0] - 2026-12-07
 
 ### Added
