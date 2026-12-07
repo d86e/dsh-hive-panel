@@ -259,12 +259,16 @@ touching the shell. Task rows in the snapshot omit `lastRun` (details are id-onl
 ## 6. Action catalog
 
 Actions: `init add plan claim done fail retry renew mode learn recall verdict run
-commit doctor roles-add roles-remove remove` (18 allowlisted actions) plus the
-host-memory actions `queen-on` and `queen-off` (20 names in the `op=actions` catalog).
+commit doctor gc roles-add roles-remove remove` (19 allowlisted actions) plus the
+host-memory actions `queen-on` and `queen-off` (21 names in the `op=actions` catalog).
 `plan` is the only action that sends `--max-cards`: the host builds
 `hive-run plan --goal <goal> --max-cards <n>`, with `n` defaulting to 50; `0` means
 no limit and is forwarded unchanged, and `apply: true` appends `--apply` for the
-write pass.
+write pass. `gc` runs `hive gc --archive --before <ISO> --keep-events-mb 4`, where
+`ISO = now - beforeDays * 86400s` (default 90 days, 1..3650); a successful envelope
+adds `archivedTasks`, `archivedEventsBytes` and `keptTasks` parsed from the output,
+and a refusal (for example claimed tasks) keeps the CLI's readable message in
+`stderr`/`error`.
 
 ### 6.1 `roles-add`
 

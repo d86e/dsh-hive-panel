@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- New `gc` action: body `{ beforeDays }` (default 90, 1..3650) runs
+  `hive gc --archive --before <now-beforeDays*86400s ISO> --keep-events-mb 4`.
+  Successful envelopes surface `archivedTasks`, `archivedEventsBytes` and
+  `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
+  The retired `--before-days` flag is never sent.
+
 ## [2.0.4] - 2026-12-07
 
 ### Documentation

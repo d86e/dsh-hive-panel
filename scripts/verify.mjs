@@ -291,7 +291,8 @@ for (const name of ['init', 'gc', 'add', 'plan', 'claim', 'done', 'fail', 'retry
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 assert.ok(hostSource.includes("'--stealth'"), 'the init action no longer forwards --stealth')
-assert.ok(hostSource.includes("'--before-days'"), 'the gc action no longer forwards beforeDays')
+assert.ok(hostSource.includes("'--archive'") && hostSource.includes("'--keep-events-mb'"), 'the gc action no longer forwards --archive/--keep-events-mb')
+assert.equal(hostSource.includes("'--before-days'"), false, 'the retired --before-days form must be gone')
 ok('host half has no proxy code; exports the native route + action allowlist')
 
 // ── shim Context ────────────────────────────────────────────────────────────
@@ -1425,6 +1426,81 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.match(initCommand, /'init' '--stealth'/)
   assert.ok(clientSource.includes('mode: "stealth"'), 'the renderer must send mode:"stealth" to the host')
   ok('init stealth mapping: the panel body mode:"stealth" executes hive init --stealth (option form, never positional)')
+}
+// ── 9d. gc action: --archive --before ISO --keep-events-mb 4 ───────────────
+{
+  const startedAt = Date.now()
+  const invocation = host.actionInvocation('gc', { beforeDays: 7 })
+  assert.equal(invocation.bin, 'hive')
+  assert.deepEqual(invocation.argv.slice(0, 3), ['gc', '--archive', '--before'])
+  const iso = invocation.argv[3]
+  const isoMs = Date.parse(iso)
+  assert.ok(Number.isFinite(isoMs), 'gc --before must be an ISO instant: ' + iso)
+  assert.ok(isoMs <= startedAt - 7 * 86400 * 1000 + 1000, 'the ISO instant must be about 7 days ago')
+  assert.ok(isoMs >= startedAt - 7 * 86400 * 1000 - 2000, 'the ISO instant must not drift')
+  assert.deepEqual(invocation.argv.slice(4), ['--keep-events-mb', '4'], 'gc must keep 4 MiB of events')
+  assert.equal(invocation.argv.includes('--before-days'), false, 'gc must never send the retired --before-days flag')
+  const defaultInvocation = host.actionInvocation('gc', {})
+  assert.deepEqual(defaultInvocation.argv.slice(0, 3), ['gc', '--archive', '--before'])
+  assert.deepEqual(defaultInvocation.argv.slice(4), ['--keep-events-mb', '4'])
+  assert.equal(defaultInvocation.argv.includes('--before-days'), false)
+  const defaultIso = Date.parse(defaultInvocation.argv[3])
+  assert.ok(defaultIso <= Date.now() - 90 * 86400 * 1000 + 1000, 'the default is 90 days')
+  for (const bad of [0, -1, 4000, 'seven']) {
+    assert.throws(() => host.actionInvocation('gc', { beforeDays: bad }), /beforeDays/, 'invalid beforeDays must be rejected')
+  }
+
+  const shim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => {
+      if (spec.command.includes("'gc'")) {
+        return { exitCode: 0, stdout: 'archived 3 task(s); archived events: 1234 byte(s); kept 5 task(s)\nbatch: refs/hive/archive/1\n' }
+      }
+      return defaultShellResult(spec)
+    },
+  })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const archived = await call(route, { method: 'POST', query: { op: 'action', name: 'gc', sessionId: 's-live' }, body: { beforeDays: 7 } })
+  assert.equal(archived.status, 200)
+  assert.equal(archived.body.ok, true)
+  assert.equal(archived.body.archivedTasks, 3, 'gc must parse archivedTasks')
+  assert.equal(archived.body.archivedEventsBytes, 1234, 'gc must parse archivedEventsBytes')
+  assert.equal(archived.body.keptTasks, 5, 'gc must parse keptTasks')
+  const gcCommand = shim.executions.map(execution => execution.command).find(command => command.includes("'gc'"))
+  assert.ok(gcCommand.includes("'--archive'"))
+  assert.ok(gcCommand.includes("'--keep-events-mb' '4'"), 'gc must keep 4 MiB of events')
+  assert.match(gcCommand, /'--before' '[^']*T[^']*Z'/)
+  assert.equal(gcCommand.includes('--before-days'), false, 'the executed gc argv must not contain --before-days')
+
+  const jsonShim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'gc'")
+      ? { exitCode: 0, stdout: JSON.stringify({ archivedTasks: 1, archivedEventsBytes: 99, keptTasks: 2, batch: 'refs/hive/archive/2' }) + '\n' }
+      : defaultShellResult(spec)),
+  })
+  host.apply(jsonShim.ctx, { writable: true })
+  const jsonResult = await call(jsonShim.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'gc', sessionId: 's-live' }, body: {} })
+  assert.equal(jsonResult.body.ok, true)
+  assert.deepEqual({ archivedTasks: jsonResult.body.archivedTasks, archivedEventsBytes: jsonResult.body.archivedEventsBytes, keptTasks: jsonResult.body.keptTasks }, { archivedTasks: 1, archivedEventsBytes: 99, keptTasks: 2 })
+
+  const claimedShim = createCtx({
+    live,
+    cwdOf,
+    shell: spec => (spec.command.includes("'gc'")
+      ? { exitCode: 1, stderr: 'refusing to gc while 2 task(s) are claimed (c1, c2); pause the runner and release or reopen them first\n' }
+      : defaultShellResult(spec)),
+  })
+  host.apply(claimedShim.ctx, { writable: true })
+  const claimed = await call(claimedShim.routes.get('/api/hive'), { method: 'POST', query: { op: 'action', name: 'gc', sessionId: 's-live' }, body: { beforeDays: 7 } })
+  assert.equal(claimed.status, 400)
+  assert.equal(claimed.body.ok, false)
+  assert.match(claimed.body.error, /claimed/), 'a claimed refusal must be readable'
+  assert.match(claimed.body.error, /release or reopen/), 'the refusal must name the next step'
+  assert.equal(claimed.body.archivedTasks, undefined, 'a failed gc must not claim archive counts')
+  ok('gc action: --archive --before <now-beforeDays*86400s ISO> --keep-events-mb 4; parses archivedTasks/archivedEventsBytes/keptTasks and returns the claimed refusal readably')
 }
 // ── 9b. plan max-cards: 50 default, 0 = unlimited ───────────────────────────
 {
