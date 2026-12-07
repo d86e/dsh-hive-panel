@@ -9245,13 +9245,34 @@ function renderMarkdownInto(doc, host, source) {
     eventsFilter.value = eventState.filter;
   }
 
-  function eventTaskTitle(event) {
+  function eventTaskRef(event) {
     const raw = event.raw || event;
-    const id = asString(raw.task || raw.card || raw.cardId || raw.id || event.task);
-    if (!id) return "";
-    const tasks = lastModel && Array.isArray(lastModel.taskList) ? lastModel.taskList : [];
-    const task = tasks.find((entry) => entry.id === id);
-    return task && task.title ? task.title : id;
+    const rawTask = isRecord(raw.task) ? raw.task : null;
+    const id = asString(raw.task || raw.card || raw.cardId || raw.id || event.task || (rawTask && rawTask.id));
+    const candidates = [];
+    if (lastModel && Array.isArray(lastModel.taskList)) candidates.push(...lastModel.taskList);
+    if (lastModel && lastModel.lanes) for (const lane of LANE_ORDER) candidates.push(...(lastModel.lanes[lane] || []));
+    for (const lane of LANE_ORDER) candidates.push(...(taskSlices[lane] || []));
+    const task = id ? candidates.find((entry) => entry && String(entry.id) === id) : null;
+    const boardTitle = task && asString(task.title).trim() ? asString(task.title).trim() : "";
+    const rawTitle = asString(
+      raw.title || raw.taskTitle || raw.task_title || event.title || (rawTask && rawTask.title),
+    ).trim();
+    const archived = raw.archived === true || raw.taskArchived === true || event.archived === true ||
+      (raw.archivedAt !== undefined && raw.archivedAt !== null) ||
+      raw.status === "archived" || /archive/i.test(asString(event.kind || raw.kind));
+    const title = boardTitle || rawTitle;
+    if (archived) {
+      return {
+        archived: true,
+        display: title ? translate("events.taskArchived") + " · " + title : translate("events.taskArchived"),
+      };
+    }
+    return { archived: false, display: title || translate("events.taskUnknown") };
+  }
+
+  function eventTaskTitle(event) {
+    return eventTaskRef(event).display;
   }
 
   function eventActor(event) {
