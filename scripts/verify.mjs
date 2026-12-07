@@ -131,6 +131,8 @@ assert.ok(clientSource.includes('settings.tabOther'), 'the settings dialog lost 
 assert.ok(clientSource.includes('runStealthMode'), 'the Other tab has no one-click stealth action')
 assert.ok(clientSource.includes('settings.stealthExcluded'), 'the stealth result does not render excluded paths')
 assert.ok(clientSource.includes('settings.stealthSkipped'), 'the stealth result does not render skipped paths')
+assert.ok(clientSource.includes('settings.gcButton'), 'the Other tab lost the archive action')
+assert.ok(clientSource.includes('hive-gc-result'), 'the archive action has no result surface')
 assert.ok(clientSource.includes('AGENTS.md'), 'the stealth copy lost the AGENTS.md example')
 assert.equal(clientSource.includes('.AGENT.md'), false, 'the stealth copy must not use .AGENT.md')
 assert.ok(clientSource.includes('without touching the upstream .gitignore'), 'the stealth copy lost the upstream .gitignore clause')
@@ -284,11 +286,12 @@ const panel = await import(pathToFileURL(join(root, 'src', 'panel.js')).href + '
 assert.equal(host.name, 'hive-panel')
 assert.equal(host.FETCH_PATH, '/api/hive')
 assert.deepEqual(host.inject, ['connection', 'sessions', 'workingDirectory', 'shell', 'agents', 'systemPrompt', 'commands'])
-assert.equal(host.ACTION_NAMES.length, 18)
-for (const name of ['init', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
+assert.equal(host.ACTION_NAMES.length, 19)
+for (const name of ['init', 'gc', 'add', 'plan', 'claim', 'done', 'fail', 'retry', 'renew', 'mode', 'learn', 'recall', 'verdict', 'run', 'commit', 'doctor', 'roles-add', 'roles-remove', 'remove']) {
   assert.ok(host.ACTION_NAMES.includes(name), 'the allowlist is missing ' + name)
 }
 assert.ok(hostSource.includes("'--stealth'"), 'the init action no longer forwards --stealth')
+assert.ok(hostSource.includes("'--before-days'"), 'the gc action no longer forwards beforeDays')
 ok('host half has no proxy code; exports the native route + action allowlist')
 
 // ── shim Context ────────────────────────────────────────────────────────────
@@ -1342,7 +1345,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(catalog.body.actions.includes('roles-add'))
   assert.ok(catalog.body.actions.includes('roles-remove'))
   assert.ok(catalog.body.actions.includes('remove'))
-  assert.equal(catalog.body.actions.length, 20)
+  assert.equal(catalog.body.actions.length, 21)
   for (const name of ['pause', 'resume', 'supervisor-pause', 'supervisor-pause-button']) {
     assert.equal(catalog.body.actions.includes(name), false, 'the host action catalog must not define supervisor buttons: ' + name)
   }
