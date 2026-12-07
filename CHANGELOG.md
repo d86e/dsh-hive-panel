@@ -18,6 +18,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
   The retired `--before-days` flag is never sent.
 
+## [2.0.5] - 2026-12-08
+
+### Added
+
+- Settings "Other" tab can archive completed tasks, and the host action gains
+  `gc --archive / --before <ISO> / --keep-events-mb 4` for archival and event-log
+  rotation.
+- The board keeps the distributed node view, the stealth install copy (only
+  `.git/info/exclude`, never `.gitignore`) and the legacy `/api/hive?op=...` transport
+  as the default with optional split routes.
+
+### Tests
+
+- All checks pass, including the archive action, gc flags and the node view.
 ## [2.0.4] - 2026-12-07
 
 ### Documentation
