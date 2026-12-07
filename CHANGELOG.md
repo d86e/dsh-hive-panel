@@ -24,6 +24,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
   The retired `--before-days` flag is never sent.
 
+## [2.0.7] - 2026-12-08
+
+### Changed
+
+- Cross-repo watch copy uses branch (not ref) and task wording, explains that
+  `--create-tasks` only creates follow-up tasks locally, and keeps the watched
+  repository read-only.
+- Task terminology replaces card wording in docs and copy.
+
+### Tests
+
+- All checks pass (69), including the updated watch copy.
 ## [2.0.6] - 2026-12-08
 
 ### Added
