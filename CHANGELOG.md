@@ -32,6 +32,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Tests
 
 - All checks pass, including the archive action, gc flags and the node view.
+### Published
+
+- npm: `dsh-hive-panel@2.0.5` on 2026-12-08.
+
 ## [2.0.4] - 2026-12-07
 
 ### Documentation
