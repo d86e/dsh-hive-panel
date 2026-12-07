@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Parsed read cache for `/api/status` and snapshot: the cache signature is the tasks
+  ref SHA plus `.hive/events.jsonl` size/mtime, keyed by repository and readonly mode.
+  An unchanged signature reuses parsed task/event/board/stats/roles data without a CLI
+  read or JSON deserialization; a ref/events change invalidates immediately.
+
 - New watch actions: `watch-add` (`{name, repo, ref, paths, createTasks}` →
   `hive watch add --name .. --repo .. --ref .. --paths a,b [--create-tasks]`),
   `watch-rm` (`{name}` → `hive watch rm --name ..`) and `watch-list`

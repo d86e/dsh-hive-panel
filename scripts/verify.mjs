@@ -839,6 +839,82 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(invalidBefore.body.error.code, 'hive/invalid-argument')
   ok('event pages always return JSON with nextCursor/hasMore: empty/invalid/negative cursors start at the newest page, a past-the-end cursor returns the empty final page')
 }
+// ── 6l. parsed read cache: tasks ref SHA + events size/mtime ───────────────
+{
+  const cacheRepo = join(fixture, 'read-cache-repo')
+  mkdirSync(join(cacheRepo, '.git', 'refs', 'hive', 'v1'), { recursive: true })
+  mkdirSync(join(cacheRepo, '.hive', 'roles'), { recursive: true })
+  writeFileSync(join(cacheRepo, '.hive', 'roles.yaml'), 'roles: {}\n')
+  writeFileSync(join(cacheRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate.\n')
+  writeFileSync(join(cacheRepo, '.git', 'refs', 'hive', 'v1', 'tasks'), 'a'.repeat(40) + '\n')
+  const cacheEvents = [
+    '{"ts":"2026-03-01T00:00:00.000Z","kind":"task_add","actor":"w1","task":"c1"}',
+    '{"ts":"2026-03-02T00:00:00.000Z","kind":"task_done","actor":"w1","task":"c1"}',
+  ]
+  writeFileSync(join(cacheRepo, '.hive', 'events.jsonl'), cacheEvents.join('\n') + '\n')
+  const cacheLive = new Map([
+    ['s-cache-a', { id: 's-cache-a', header: { id: 's-cache-a', cwd: cacheRepo } }],
+    ['s-cache-b', { id: 's-cache-b', header: { id: 's-cache-b', cwd: cacheRepo } }],
+  ])
+  const shim = createCtx({ live: cacheLive, cwdOf: session => session.header.cwd })
+  host.apply(shim.ctx, { writable: true })
+  const route = shim.routes.get('/api/hive')
+  const snapshotCommands = () => shim.executions.filter(execution =>
+    execution.command.includes("'board'") || execution.command.includes("'stats'")
+    || execution.command.includes("'roles'") || execution.command.includes("'tasks'")).length
+  const first = await call(route, { query: { op: 'snapshot', sessionId: 's-cache-a' } })
+  assert.equal(first.status, 200)
+  const afterFirst = snapshotCommands()
+  assert.ok(afterFirst > 0, 'the first snapshot must read the CLI')
+  // A different Session id bypasses the snapshot TTL key; the parsed read cache
+  // still serves the same repository without another CLI read or deserialize.
+  const second = await call(route, { query: { op: 'snapshot', sessionId: 's-cache-b' } })
+  assert.equal(second.status, 200)
+  assert.equal(snapshotCommands(), afterFirst, 'an unchanged tasks SHA/events must reuse the parsed result')
+  assert.deepEqual(second.body.tasks, first.body.tasks)
+  assert.equal(second.body.eventTotal, 2)
+  const statusHit = await call(route, { query: { op: 'status', sessionId: 's-cache-b' } })
+  assert.equal(statusHit.status, 200)
+  assert.equal(statusHit.body.counts.tasks.total, 1, '/api/status must reuse the parsed task rows')
+  assert.equal(snapshotCommands(), afterFirst, '/api/status must not spawn another task/event read on a cache hit')
+  // A changed tasks ref SHA invalidates the parsed cache and the TTL caches.
+  writeFileSync(join(cacheRepo, '.git', 'refs', 'hive', 'v1', 'tasks'), 'b'.repeat(40) + '\n')
+  const afterSha = await call(route, { query: { op: 'snapshot', sessionId: 's-cache-a' } })
+  assert.equal(afterSha.status, 200)
+  assert.ok(snapshotCommands() > afterFirst, 'a changed tasks SHA must invalidate the parsed cache')
+  const afterShaCount = snapshotCommands()
+  // A changed events size/mtime invalidates it too, even when the tasks SHA is stable.
+  writeFileSync(join(cacheRepo, '.hive', 'events.jsonl'), cacheEvents.concat('{"ts":"2026-03-03T00:00:00.000Z","kind":"task_add","actor":"w1","task":"c2"}').join('\n') + '\n')
+  const afterEvents = await call(route, { query: { op: 'snapshot', sessionId: 's-cache-a' } })
+  assert.equal(afterEvents.status, 200)
+  assert.equal(afterEvents.body.eventTotal, 3)
+  assert.ok(snapshotCommands() > afterShaCount, 'a changed events file must invalidate the parsed cache')
+  const stableCount = snapshotCommands()
+  // Another repository with the same SHA/content must not share this entry.
+  const otherRepo = join(fixture, 'read-cache-other')
+  mkdirSync(join(otherRepo, '.git', 'refs', 'hive', 'v1'), { recursive: true })
+  mkdirSync(join(otherRepo, '.hive'), { recursive: true })
+  writeFileSync(join(otherRepo, '.hive', 'roles.yaml'), 'roles: {}\n')
+  writeFileSync(join(otherRepo, '.git', 'refs', 'hive', 'v1', 'tasks'), 'b'.repeat(40) + '\n')
+  writeFileSync(join(otherRepo, '.hive', 'events.jsonl'), cacheEvents.join('\n') + '\n')
+  shim.live.set('s-cache-other', { id: 's-cache-other', header: { id: 's-cache-other', cwd: otherRepo } })
+  const otherFirst = await call(route, { query: { op: 'snapshot', sessionId: 's-cache-other' } })
+  assert.equal(otherFirst.status, 200)
+  assert.ok(snapshotCommands() > stableCount, 'a different repository must not reuse the parsed cache')
+  const otherCount = snapshotCommands()
+  shim.live.set('s-cache-other-2', { id: 's-cache-other-2', header: { id: 's-cache-other-2', cwd: otherRepo } })
+  const otherSecond = await call(route, { query: { op: 'snapshot', sessionId: 's-cache-other-2' } })
+  assert.equal(otherSecond.status, 200)
+  assert.equal(snapshotCommands(), otherCount, 'the other repository caches independently')
+  // Read-only isolation: a separate read-only mount primes its own entry.
+  const readonlyShim = createCtx({ live: cacheLive, cwdOf: session => session.header.cwd })
+  host.apply(readonlyShim.ctx, { writable: false })
+  const readOnlyCommandsBefore = readonlyShim.executions.filter(execution => execution.command.includes("'board'") || execution.command.includes("'tasks'")).length
+  const readOnlyFirst = await call(readonlyShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-cache-a' } })
+  assert.equal(readOnlyFirst.status, 200)
+  assert.ok(readonlyShim.executions.filter(execution => execution.command.includes("'board'") || execution.command.includes("'tasks'")).length > readOnlyCommandsBefore, 'a read-only mount must not reuse a read-write parsed entry')
+  ok('parsed /api/status+snapshot results are cached by tasks ref SHA + events size/mtime: unchanged SHA hits without a CLI read, SHA/events changes invalidate, and repositories/readonly mounts are isolated')
+}
 // ── 6g. bin resolution: package dependency -> PATH -> npx (probed once) ─────
 {
   // A configured bin is trusted without probing anything.

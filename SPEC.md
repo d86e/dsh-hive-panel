@@ -138,6 +138,15 @@ and every batch appends one `panel_batch` audit event. `tasks-move` is intention
 implemented. The route is bound to the Session cwd like every other read: `repo`/`repoPath`/
 `cwd` parameters naming another repository are rejected with `hive/foreign-repo` before any
 CLI runs, and a read-only mount returns `403 hive/read-only`.
+**Parsed read cache.** `/api/status` and the snapshot keep a parsed-result cache keyed
+by repository root and the `writable` (readonly vs read-write) mount. Its signature is
+the current `refs/hive/v1/tasks` SHA (read directly from `.git`, loose or packed) plus
+the `events.jsonl` size/mtime. An unchanged signature reuses the already-parsed task
+rows, event rows, board/stats/roles values without spawning the Hive CLI or
+deserialising JSON again; a changed SHA or events stat invalidates the entry and the
+short TTL caches immediately. Repositories never share entries, and the readonly key
+never reuses a read-write parsed entry.
+
 **Bin resolution.** At mount the host probes every logical executable once and caches
 the plan: `config.bins` (an explicit local override, absolute or PATH name) -> the Hive
 CLI environment overrides (`HIVE_BIN`, `HIVE_TASKS_BIN`, `HIVE_RUN_BIN`, `MOC_BIN`,

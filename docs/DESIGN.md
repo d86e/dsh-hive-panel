@@ -218,6 +218,11 @@ interface ConnectionFetchRoute {
   `/api/status` 与 `/api/tasks` 复用同一次 `hive-tasks list --json`，refs 也按窗口只探一次；
   snapshot 内 board/stats/mode/roles/tasks 走 `Promise.all` 并发，整个快照缓存 2s（key 含 queen
   状态，避免显式 queen-off 后读到旧 queen）。
+- **解析读缓存**：`/api/status` 与 snapshot 的解析结果按仓库 + `writable`（只读/读写）隔离缓存；
+  signature = `refs/hive/v1/tasks` SHA（直接读 `.git`，兼容 loose/packed）+ `.hive/events.jsonl`
+  size/mtime。signature 不变时直接复用已解析的 task rows/events/board/stats/roles，不跑 CLI、不重新
+  反序列化；SHA 或 events stat 变化会立即清缓存与 2s TTL；不同仓库、只读与读写互不串用。
+
 - **事件增量**：`.hive/events.jsonl` 首次解析后按字节 offset 缓存，后续只解析追加字节；
   半行在下次追加时重试，不丢事件。
 - **列表不含 lastRun**：snapshot/tasks 列表都剥离 `lastRun`，抽屉用 `GET /api/hive?op=task&id=`
@@ -521,7 +526,7 @@ npm run check
 # ok - node --check lib/queen.js
 # ok - node --check lib/client.js
 # ...
-# 69 checks passed
+# 70 checks passed
 ```
 
 覆盖：语法、package/bundle 声明、无代理残留、client bundle 的 `/api/hive` URL 与 Session 注入、
