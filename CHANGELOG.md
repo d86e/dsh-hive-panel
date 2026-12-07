@@ -24,6 +24,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `keptTasks`; refusals such as claimed tasks keep the CLI's readable message.
   The retired `--before-days` flag is never sent.
 
+## [2.0.6] - 2026-12-08
+
+### Added
+
+- Cross-repository subscriptions in the settings "Other" tab: list/add/remove the
+  read-only repositories the board watches and show their last sync state.
+- Host watch actions (`watch-add` / `watch-remove` / `watch-list`) back the UI;
+  watched repositories stay read-only (no writes or claims).
+
+### Tests
+
+- All checks pass (69), including the watch actions and the subscription UI.
 ## [2.0.5] - 2026-12-08
 
 ### Added
