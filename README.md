@@ -33,6 +33,20 @@ and nothing is configured per project. There is no extra port, no sidecar dashbo
 second source of truth — every task, claim and event stays in git and `.hive/`, exactly as
 the Hive CLI writes them.
 
+## At a glance
+
+![Hive panel preview](docs/hive-panel.svg)
+
+*The Hive tab inside a DSH conversation — board lanes, queen chat and the prompt (layout preview).*
+
+| | |
+| --- | --- |
+| **Install** | `dsh plugin --profile desktop add dsh-hive-panel dsh-hive-runner`, or add both packages by name from the DSH Desktop plugin menu |
+| **Supported profiles** | `desktop` (DSH Desktop) and CLI profiles such as `web`; host half and renderer ship together |
+| **License** | MIT |
+| **Permissions** | runs a fixed catalog of Hive commands through DSH's shell seam, scoped to the Session repository (git refs, `.hive/`); no extra port, no sidecar, the browser sends no path; card actions and settings are opt-in via `writable` |
+| **Compatibility** | DSH 0.2.2-rc.5; Node ≥ 22.19; a newer renderer degrades gracefully on an older host |
+
 ## What you get
 
 | Capability | What it means |

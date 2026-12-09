@@ -24,6 +24,20 @@
 
 仓库永远是当前 Session 的工作目录：浏览器不传路径，也不需要按项目配置。没有额外端口、没有独立看板服务、没有第二份真相——任务、认领和事件都留在 git 和 `.hive/` 里，和 Hive CLI 写下的完全一致。
 
+## 一眼看清
+
+![Hive 面板预览](docs/hive-panel.svg)
+
+*DSH 对话里的 Hive 标签页：泳道看板、女王对话与输入框（布局示意）。*
+
+| | |
+| --- | --- |
+| **安装** | `dsh plugin --profile desktop add dsh-hive-panel dsh-hive-runner`，或在 DSH Desktop 插件菜单里按包名添加这两个包 |
+| **支持的 profile** | `desktop`（DSH Desktop）和 CLI profile（如 `web`）；宿主端与渲染端一起发布 |
+| **许可证** | MIT |
+| **权限** | 通过 DSH 的 shell seam 运行固定的 Hive 命令集，只作用于 Session 所在仓库（git ref、`.hive/`）；不开额外端口、不起 sidecar、浏览器不传路径；卡片动作与设置需显式开启 `writable` |
+| **兼容性** | DSH 0.2.2-rc.5；Node ≥ 22.19；新渲染端在旧宿主上会优雅降级 |
+
 ## 能做什么
 
 | 能力 | 说明 |
