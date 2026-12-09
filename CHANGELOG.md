@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.0] - 2026-12-09
+
+### Added
+
+- **One install.** \`dsh-hive-panel\` now depends on and mounts the resident supervisor itself
+  (\`ctx.plugin(dsh-hive-runner)\`), so \`dsh plugin --profile desktop add dsh-hive-panel\` gives the
+  full swarm: board, queen conversation, automatic dispatch and per-role limits. No second
+  package, no \`cordis.patch.yml\` edit, no repository list to maintain.
+
 ## [2.0.11] - 2026-12-09
 
 ### Documentation

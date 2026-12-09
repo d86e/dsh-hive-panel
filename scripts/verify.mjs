@@ -469,7 +469,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 {
   const expectedBins = host.probeBinPlan({}).bins
   const shim = createCtx({ live, cwdOf })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const route = shim.routes.get('/api/hive')
   assert.ok(route, 'apply() did not claim /api/hive')
   assert.deepEqual(route.methods, ['GET', 'POST'])
@@ -533,7 +533,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
       return defaultShellResult(spec)
     },
   })
-  host.apply(failingBoard.ctx, {})
+  await host.apply(failingBoard.ctx, {})
   const failed = await call(failingBoard.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-live' } })
   assert.equal(failed.status, 200, 'a board failure must not fail the whole snapshot')
   assert.deepEqual(failed.body.board, [], 'a failed board read keeps the empty array for the board field')
@@ -550,7 +550,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
       return defaultShellResult(spec)
     },
   })
-  host.apply(malformedBoard.ctx, {})
+  await host.apply(malformedBoard.ctx, {})
   const malformed = await call(malformedBoard.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-live' } })
   assert.equal(malformed.status, 200)
   assert.deepEqual(malformed.body.board, [])
@@ -570,7 +570,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     cwdOf,
     shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : { exitCode: 1, stderr: 'should not run' }),
   })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const route = shim.routes.get('/api/hive')
   const outcome = await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
   assert.equal(outcome.status, 200)
@@ -631,7 +631,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
       return defaultShellResult(spec)
     },
   })
-  host.apply(runShim.ctx, {})
+  await host.apply(runShim.ctx, {})
   const outcome = await call(runShim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-runs' } })
   assert.equal(outcome.status, 200)
   // Lists never carry lastRun; the id-only detail read attaches it.
@@ -695,7 +695,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
       }, 40))
     },
   })
-  host.apply(perfShim.ctx, {})
+  await host.apply(perfShim.ctx, {})
   const statusRoute = perfShim.routes.get('/api/status')
   const tasksRoute = perfShim.routes.get('/api/tasks')
   const eventsRoute = perfShim.routes.get('/api/events')
@@ -1358,7 +1358,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
   })
   const markerBins = host.probeBinPlan({}).bins
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const outcome = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-marker' } })
   assert.equal(outcome.status, 200)
   assert.equal(outcome.body.initialised, true, 'a repo whose only Hive state is .hive/roles.yaml must report initialised')
@@ -1404,7 +1404,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     cwdOf,
     stored: new Map([['cold-1', { header: { id: 'cold-1', cwd: other } }]]),
   })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const route = shim.routes.get('/api/hive')
   const cold = await call(route, { query: { op: 'snapshot', sessionId: 'cold-1' } })
   assert.equal(cold.status, 200)
@@ -1419,7 +1419,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 // ── 8. actions catalog / unknown op / read-only enforcement ─────────────────
 {
   const shim = createCtx({ live, cwdOf })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const route = shim.routes.get('/api/hive')
   const catalog = await call(route, { query: { op: 'actions', sessionId: 's-live' } })
   assert.equal(catalog.status, 200)
@@ -1961,7 +1961,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
     supervisor,
   })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const autoAgent = { session: { id: 's-auto' } }
   const plainAgent = { session: { id: 's-plain' } }
@@ -1998,7 +1998,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 {
   // /queen off suppresses prompt auto-injection for that Session only.
   const shim = createCtx({ live, cwdOf })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const agent = { session: { id: 's-live' } }
   assert.match(section.text({ agent }), /You plan and coordinate/)
@@ -2097,7 +2097,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     cwdOf: () => repo,
     supervisor,
   })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
 
   // isWorkerSession(sessionId) is authoritative: even a Session with a clean
@@ -2132,7 +2132,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     ['s-orphan', { id: 's-orphan', header: { id: 's-orphan', cwd: repo } }],
   ])
   const shim = createCtx({ live: sessionsById, cwdOf: () => repo, supervisor })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
 
   // parentSession === registered queen Session: worker, no injection / no queen id.
@@ -2162,7 +2162,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     // can hide a repository mix-up.
     shell: spec => (spec.command.includes("'for-each-ref'") ? { exitCode: 0, stdout: '' } : defaultShellResult(spec)),
   })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const textA = section.text({ agent: { session: { id: 's-a' } } })
   const textB = section.text({ agent: { session: { id: 's-b' } } })
@@ -2443,7 +2443,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     clearQueenSession(repo) { registrations.push('clear:' + repo) },
   }
   const shim = createCtx({ live: persistLive, cwdOf: () => persistRepo, supervisor, keepQueenOff: true })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const agent = { session: { id: 's-persist' } }
   assert.match(section.text({ agent }), /You plan and coordinate/)
@@ -2618,7 +2618,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
 // ── 12c. snapshot auto-queen / explicit off / queen-on ─────────────────────
 {
   const shim = createCtx({ live, cwdOf })
-  host.apply(shim.ctx, {})
+  await host.apply(shim.ctx, {})
   const route = shim.routes.get('/api/hive')
   const section = shim.sections.find(entry => entry.name === 'hive:queen')
   const agent = { session: { id: 's-live' } }

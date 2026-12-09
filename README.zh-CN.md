@@ -32,7 +32,7 @@
 
 | | |
 | --- | --- |
-| **安装** | `dsh plugin --profile desktop add dsh-hive-panel dsh-hive-runner`，或在 DSH Desktop 插件菜单里按包名添加这两个包 |
+| **安装** | `dsh plugin --profile desktop add dsh-hive-panel`——常驻 supervisor 已包含在内；不需要第二个包，也不用改 profile 文件 |
 | **支持的 profile** | `desktop`（DSH Desktop）和 CLI profile（如 `web`）；宿主端与渲染端一起发布 |
 | **许可证** | MIT |
 | **权限** | 通过 DSH 的 shell seam 运行固定的 Hive 命令集，只作用于 Session 所在仓库（git ref、`.hive/`）；不开额外端口、不起 sidecar、浏览器不传路径；卡片动作与设置需显式开启 `writable` |
@@ -47,9 +47,9 @@
 | **女王模式** | 打开已初始化的仓库时当前会话自动成为女王：负责规划与协调，把目标拆成每条都带验收命令的细粒度任务，再排序、监督、审查和汇报——不写代码。注入的契约还禁止她自己实现工作（禁止 `subagent`/`subagent_fork`/`subagent_claude_code` 或任何直接执行工具）：目标只转成 Hive 任务，由 supervisor 派发。工具栏徽标显示女王是否已接管。`/queen off` 退出，`/queen on` 或提示里的「让女王接管」重新进入 |
 | **任务动作** | 在任务详情里认领、完成、标记失败、重试、删除；在工具栏新建任务、给女王设目标、暂停/恢复认领 |
 | **任务详情** | ID、角色、状态和文件范围，以及最近一次执行：输出、「同时写入」公告和读取的经验条数。**打开智能体对话** 在 DSH 能跳转时直接切到该智能体的会话 |
-| **设置** | 工具栏齿轮打开按角色的并发上限（0–999，0 表示暂停该角色；需要 `dsh-hive-runner`）和角色管理（新增角色可带适配器、模型和职责描述；可删除角色） |
+| **设置** | 工具栏齿轮打开按角色的并发上限（0–999，0 表示暂停该角色）和角色管理（新增角色可带适配器、模型和职责描述；可删除角色） |
 | **归档动作** | 设置 → 其他通过 `hive gc --archive --before <ISO> --keep-events-mb 4` 归档已终结任务（默认 90 天，1–3650），并报告归档任务数与事件字节数；claimed 任务不受影响 |
-| **Supervisor 状态** | 装了 [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 时，工具栏显示当前仓库的 supervisor 状态（空闲 / 运行中 / 退避 / 已暂停）、运行中的智能体数，暂停时可点「恢复」 |
+| **Supervisor 状态** | 随包附带的 supervisor 会显示当前仓库的 supervisor 状态（空闲 / 运行中 / 退避 / 已暂停）、运行中的智能体数，暂停时可点「恢复」 |
 | **分布式节点视图** | supervisor 报告对端节点（中心星型模式）时，supervisor 状态条上每个节点一个圆点——在线绿色、离线灰色——并带「N 节点」标签；tooltip 逐个列出节点名、在线状态与任务数 |
 | **一键无痕模式** | 设置对话框的「其他」分区可为当前仓库启用无痕模式：执行 `hive init --stealth`，然后列出已排除与已跳过的路径。需要 `writable` |
 | **默认只读** | 开箱即看是安全的；写操作（包括设置里的写入）需要显式打开 |
@@ -63,7 +63,7 @@
   （由 [hive-runner](https://github.com/d86e/hive-runner) 包提供）；`merge-on-commit`
   是可选的（`moc` 提交动作）。面板默认用 PATH 名调用，找不到时自动退到 `npx`
   （见[配置](#配置)）。
-- [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) 可选：提供常驻 supervisor、
+- 常驻 supervisor 随本包附带：提供
   supervisor 状态指示和按角色的并发上限设置。
 
 ## 安装
@@ -121,7 +121,7 @@ cd ~/.dsh/profiles/desktop && pnpm install
 2. **开会话**：在要协调的 git 仓库里开一个 Session。会话的 cwd 就是仓库，面板不会问你要路径。
 3. **打开 Hive 视图**。仓库还没初始化时，点「初始化 Hive」，它会写入角色文件、钩子和协调 refs——需要先打开写权限（见[配置](#配置)）。
 4. **进入女王模式**：初始化成功、或对已初始化的仓库打开视图，会把当前会话标记为女王；它只规划、只拆任务，不改代码。若提示显示未接管（`/queen off` 过，或 `autoQueen: false`），点「让女王接管」。直接在对话里说目标，或者点「给女王设目标」，先预览计划、确认后写入任务；目标对话框的「最大任务数」默认 50，`0` 表示不限。
-5. **用看板干活**：任务出现在对应分栏；点开任务看详情、最近一次执行和该状态可用的动作。工具栏的齿轮打开**设置**：按角色的并发上限（需要 `dsh-hive-runner`）以及新增/删除角色。装了 `dsh-hive-runner` 时，工具栏还会显示当前仓库的 supervisor 状态，暂停时可点「恢复」。
+5. **用看板干活**：任务出现在对应分栏；点开任务看详情、最近一次执行和该状态可用的动作。工具栏的齿轮打开**设置**：按角色的并发上限以及新增/删除角色。工具栏还会显示当前仓库的 supervisor 状态，暂停时可点「恢复」。
 6. `/queen off` 让会话回到普通编码模式；Hive 视图照常工作。
 
 ## 配置
@@ -224,7 +224,7 @@ invariants）；`/queen on` 会重新触发一次完整注入。不暴露注入�
 | [hive-runner](https://github.com/d86e/hive-runner) | 每次调用跑一轮执行（`hive-run --once`），也提供目标规划器（`hive-run plan`） | 女王的目标规划和 `run` 动作在配置后调用它 |
 | [merge-on-commit](https://github.com/d86e/merge-on-commit) | 提交时三方合并 | 可选的 `moc` 二进制，供 `commit` 动作使用；看板不依赖它 |
 | [hive-panel](https://github.com/d86e/hive-panel) | DSH 之外的独立只读看板 | 不需要装。本插件是 DSH 原生界面，独立看板仍可单独使用 |
-| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | DSH 里的常驻 supervisor + 子智能体 | 可选：提供 supervisor 状态指示、暂停/恢复、按角色的并发上限设置，以及执行任务的子智能体 |
+| 常驻 supervisor（随包附带） | 子智能体执行任务、状态指示、暂停/恢复、按角色并发上限 | 已包含在 `dsh-hive-panel` 里，无需单独安装 |
 
 ## 常见问题
 

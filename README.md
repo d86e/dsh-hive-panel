@@ -41,7 +41,7 @@ the Hive CLI writes them.
 
 | | |
 | --- | --- |
-| **Install** | `dsh plugin --profile desktop add dsh-hive-panel dsh-hive-runner`, or add both packages by name from the DSH Desktop plugin menu |
+| **Install** | `dsh plugin --profile desktop add dsh-hive-panel` — the resident supervisor is included; there is no second package and no profile file to edit |
 | **Supported profiles** | `desktop` (DSH Desktop) and CLI profiles such as `web`; host half and renderer ship together |
 | **License** | MIT |
 | **Permissions** | runs a fixed catalog of Hive commands through DSH's shell seam, scoped to the Session repository (git refs, `.hive/`); no extra port, no sidecar, the browser sends no path; card actions and settings are opt-in via `writable` |
@@ -56,9 +56,9 @@ the Hive CLI writes them.
 | **Queen mode** | An initialised repository makes the current Session the queen automatically on its first message — no need to open the panel, and it survives a DSH restart: it plans and coordinates, splits goals into fine-grained tasks that each carry an acceptance command, then orders, supervises, reviews and reports — it never writes code. The injected contract also forbids implementing the work (no `subagent`/`subagent_fork`/`subagent_claude_code` or direct execution tools): a goal becomes Hive tasks and the supervisor dispatches them. A header badge shows whether the Queen is active. `/queen off` exits; `/queen on` or the **Let the Queen take over** button re-enters |
 | **Task actions** | Claim, complete, fail, retry and delete a task from its details; create tasks, ask the Queen for a task plan and pause or resume claiming from the toolbar |
 | **Task details** | ID, role, state and file scope, plus the last run: output, the **Also writing** overlap announcements and the lessons read. **Open agent chat** jumps to that worker's conversation when DSH can navigate to it |
-| **Settings** | The toolbar gear opens per-role concurrency limits (0–999, 0 pauses the role; needs `dsh-hive-runner`) and role management (add a role with adapter, model and responsibilities; delete a role) |
+| **Settings** | The toolbar gear opens per-role concurrency limits (0–999, 0 pauses the role) and role management (add a role with adapter, model and responsibilities; delete a role) |
 | **Archive action** | Settings → Other archives settled tasks through `hive gc --archive --before <ISO> --keep-events-mb 4` (default 90 days, 1–3650) and reports the archived task count and archived event bytes; claimed tasks are untouched |
-| **Supervisor status** | When [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is installed, the toolbar shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count and one **Pause/Resume** toggle (the host emits no button definitions). A repository that becomes the queen is added to the supervisor automatically, so it starts dispatching even when it is not listed in the runner's `repos` config |
+| **Supervisor status** | The bundled supervisor shows the current repository's supervisor state (idle, running, backoff, paused) with the running agent count and one **Pause/Resume** toggle (the host emits no button definitions). A repository that becomes the queen is added to the supervisor automatically, so it starts dispatching even when it is not listed in the runner's `repos` config |
 | **Distributed node view** | When the supervisor reports peer nodes (hub-and-spoke mode), the supervisor strip shows one dot per node — green online, grey offline — with an "N nodes" label; its tooltip lists each node's name, online state and task count |
 | **One-click stealth mode** | The Settings dialog's Other section can enable stealth for the current repository: it runs `hive init --stealth`, then reports the excluded and skipped paths. Requires `writable` |
 | **Read-only by default** | Watching the board is safe out of the box; mutations (including settings writes) are opt-in |
@@ -89,7 +89,7 @@ route. Keep `dsh-hive-panel` renderer and host on the same version.
   publishes; `merge-on-commit` is optional (the `moc` commit action). The panel runs
   these by their PATH names and retries through `npx` when one is not on the shell PATH
   (see [Configuration](#configuration)).
-- [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) is optional; it adds the
+- The supervisor ships with this package; it adds the
   resident supervisor, the supervisor indicator and the per-role concurrency settings.
 
 ## Install
@@ -169,8 +169,8 @@ restarts with `dsh web` instead of the desktop app.
    **Max tasks** field defaults to 50; `0` means no limit.
 5. **Work the board.** Tasks appear in their lanes; open one to see its details, its last
    run and the actions available for its state. The gear opens **Settings**: per-role
-   concurrency limits (with `dsh-hive-runner` installed) and adding or deleting roles.
-   If `dsh-hive-runner` is installed, the toolbar also shows this repository's supervisor
+   concurrency limits and adding or deleting roles.
+   The toolbar also shows this repository's supervisor
    state and a single **Pause/Resume** toggle.
 6. `/queen off` returns the Session to normal coding; the Hive view keeps working.
 
@@ -296,7 +296,7 @@ the browser half only keeps the dismissed queen notice flag in `localStorage`.
 | [hive-runner](https://github.com/d86e/hive-runner) | One execution round per invocation (`hive-run --once`) and the goal planner (`hive-run plan`) | The goal planner and the `run` action use `hive-run` when it is configured |
 | [merge-on-commit](https://github.com/d86e/merge-on-commit) | Three-way merge at commit time | Optional `moc` binary for the `commit` action; not required for the board |
 | [hive-panel](https://github.com/d86e/hive-panel) | Standalone read-only board outside DSH | Not needed. This plugin is the DSH-native surface; the standalone board can still be used separately |
-| [dsh-hive-runner](https://github.com/d86e/dsh-hive-runner) | Resident supervisor + subagent workers in DSH | Optional: adds the supervisor indicator, resume, the per-role concurrency settings and the workers that execute tasks |
+| Resident supervisor (bundled) | Subagent workers, supervisor indicator, resume and per-role concurrency | Shipped inside \`dsh-hive-panel\`; nothing to install separately |
 
 ## FAQ
 
