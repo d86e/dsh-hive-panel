@@ -36,7 +36,7 @@
 | **安装** | `dsh plugin --profile desktop add dsh-hive-panel`——常驻 supervisor 已包含在内；不需要第二个包，也不用改 profile 文件 |
 | **支持的 profile** | `desktop`（DSH Desktop）和 CLI profile（如 `web`）；宿主端与渲染端一起发布 |
 | **许可证** | MIT |
-| **权限** | 通过 DSH 的 shell seam 运行固定的 Hive 命令集，只作用于 Session 所在仓库（git ref、`.hive/`）；不开额外端口、不起 sidecar、浏览器不传路径；卡片动作与设置需显式开启 `writable` |
+| **权限** | 通过 DSH 的 shell seam 运行固定的 Hive 命令集，只作用于 Session 所在仓库（git ref、`.hive/`）；不开额外端口、不起 sidecar、浏览器不传路径；任务动作与设置需显式开启 `writable` |
 | **兼容性** | DSH 0.2.2-rc.5；Node ≥ 22.19；新渲染端在旧宿主上会优雅降级 |
 
 ## 能做什么
