@@ -84,11 +84,10 @@ route. Keep `dsh-hive-panel` renderer and host on the same version.
 - DSH Web with the `desktop` (or `web`) profile, version 0.2.2-rc.5 — the version the
   plugin declares compatibility with.
 - Node 22.19 or newer (the DSH runtime).
-- The Hive CLI packages: [`@d86e/hive`](https://github.com/d86e/hive) and
-  [hive-tasks](https://github.com/d86e/hive-tasks). The goal planner additionally needs
-  `hive-run`, which the [hive-runner](https://github.com/d86e/hive-runner) package
-  publishes; `merge-on-commit` is optional (the `moc` commit action). The panel runs
-  these by their PATH names and retries through `npx` when one is not on the shell PATH
+- **No global install required.** The package declares `@d86e/hive`, `hive-tasks`,
+  `hive-runner`, `hive-consensus` and `merge-on-commit` as dependencies, so a clean
+  profile runs the bundled copies. If the CLIs are on PATH (installed or updated
+  globally) those win; if neither exists the host retries through `npx`
   (see [Configuration](#configuration)).
 - The supervisor ships with this package; it adds the
   resident supervisor, the supervisor indicator and the per-role concurrency settings.
@@ -186,12 +185,11 @@ clean machine:
   name: dsh-hive-panel
   config:
     writable: true
-    # Optional: pin an executable (PATH name or absolute path).
-    # The defaults are the PATH names in the table below; when one is missing the
-    # host retries the same command through npx before reporting an error.
+    # Optional: pin an executable (PATH name or absolute path). Normally leave this
+    # out: the host uses PATH first, then the CLI copies bundled with this package,
+    # then npx. Absolute paths here break when a checkout moves.
     # bins:
-    #   hive: /path/to/hive/bin/hive.js
-    #   tasks: /path/to/hive-tasks/bin/hive-tasks.js
+    #   hive: /opt/hive/bin/hive.js
 ```
 
 Restart DSH after changing the config.

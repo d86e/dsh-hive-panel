@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.1] - 2026-12-10
+
+### Fixed
+
+- One install now works without any profile paths: the panel resolves the Hive CLIs from PATH
+  first, falls back to its bundled dependency binaries (updated to the current majors: hive
+  2.9.24, hive-tasks 1.16, hive-runner 1.7, hive-consensus 1.7.1, merge-on-commit 2.2), then npx.
+  No bins/absolute paths are needed, and the bundled supervisor is mounted with the resolved
+  executables so it does not depend on a separate PATH lookup.
+
 ## [2.1.0] - 2026-12-09
 
 ### Added

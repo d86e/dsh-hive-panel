@@ -59,10 +59,9 @@
 
 - DSH Web，`desktop`（或 `web`）profile，版本 0.2.2-rc.5——插件声明的兼容版本。
 - Node 22.19 或更新（DSH 运行时）。
-- Hive 命令行包：[`@d86e/hive`](https://github.com/d86e/hive) 与
-  [hive-tasks](https://github.com/d86e/hive-tasks)。女王的目标规划还需要 `hive-run`
-  （由 [hive-runner](https://github.com/d86e/hive-runner) 包提供）；`merge-on-commit`
-  是可选的（`moc` 提交动作）。面板默认用 PATH 名调用，找不到时自动退到 `npx`
+- **不需要全局安装。** 本包把 `@d86e/hive`、`hive-tasks`、`hive-runner`、
+  `hive-consensus`、`merge-on-commit` 声明为依赖，干净 profile 里直接用随包副本；
+  如果 PATH 上有全局安装（或已更新），以 PATH 为准；两者都没有时用 `npx` 兜底
   （见[配置](#配置)）。
 - 常驻 supervisor 随本包附带：提供
   supervisor 状态指示和按角色的并发上限设置。
@@ -135,11 +134,11 @@ cd ~/.dsh/profiles/desktop && pnpm install
   name: dsh-hive-panel
   config:
     writable: true
-    # 可选：固定某个可执行文件（PATH 名或绝对路径）。
-    # 默认值就是下面表格里的 PATH 名；找不到时宿主会用 npx 重试同一条命令。
+    # 可选：固定某个可执行文件（PATH 名或绝对路径）。通常不用写：
+    # 宿主先看 PATH，再用随包附带的 CLI 副本，最后用 npx 兜底。
+    # 绝对路径在检出目录移动后会失效，能不写就不写。
     # bins:
-    #   hive: /path/to/hive/bin/hive.js
-    #   tasks: /path/to/hive-tasks/bin/hive-tasks.js
+    #   hive: /opt/hive/bin/hive.js
 ```
 
 改完重启 DSH 生效。

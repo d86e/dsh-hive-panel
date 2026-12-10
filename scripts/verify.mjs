@@ -922,7 +922,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.ok(readonlyShim.executions.filter(execution => execution.command.includes("'board'") || execution.command.includes("'tasks'")).length > readOnlyCommandsBefore, 'a read-only mount must not reuse a read-write parsed entry')
   ok('parsed /api/status+snapshot results are cached by tasks ref SHA + events size/mtime: unchanged SHA hits without a CLI read, SHA/events changes invalidate, and repositories/readonly mounts are isolated')
 }
-// ── 6g. bin resolution: package dependency -> PATH -> npx (probed once) ─────
+// ── 6g. bin resolution: PATH -> bundled dependency -> npx (probed once) ─────
 {
   // A configured bin is trusted without probing anything.
   let probeCalls = 0
@@ -938,8 +938,8 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(configured.source.hive, 'config')
   assert.equal(probeCalls, 0, 'a configured bin must not be probed')
 
-  // The package's own dependency bins come first: npm install ships the CLIs
-  // in node_modules/.bin, so a dependency bin wins over a user PATH entry.
+  // The user PATH comes first: docs say to install/update the Hive CLI once and
+  // the panel should run that build; bundled dependency bins are only a fallback.
   const depRoot = join(fixture, 'dep-pkg')
   mkdirSync(join(depRoot, 'node_modules', '.bin'), { recursive: true })
   writeFileSync(join(depRoot, 'package.json'), JSON.stringify({
@@ -967,10 +967,20 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     packageRoot: depRoot,
     isExecutable: file => file.startsWith(depRoot + '/') || file === join('/usr/bin', 'hive'),
   })
-  assert.equal(depPriority.bins.hive, join(depRoot, 'node_modules', '.bin', 'hive'), 'a dependency bin must beat PATH')
-  assert.equal(depPriority.bins.tasks, join(depRoot, 'node_modules', '.bin', 'hive-tasks'))
-  assert.equal(depPriority.bins.consensus, join(depRoot, 'node_modules', '.bin', 'hive-consensus'))
+  assert.equal(depPriority.bins.hive, 'hive', 'a PATH entry must beat a bundled dependency bin')
+  assert.equal(depPriority.paths.hive, join('/usr/bin', 'hive'))
   assert.equal(depPriority.source.hive, 'path')
+  // Without a PATH hit the bundled dependency bin is the fallback.
+  const bundled = host.probeBinPlan({
+    keys: ['hive', 'tasks', 'consensus'],
+    configBins: {},
+    pathValue: '',
+    packageRoot: depRoot,
+    isExecutable: file => file.startsWith(depRoot + '/'),
+  })
+  assert.equal(bundled.bins.hive, join(depRoot, 'node_modules', '.bin', 'hive'))
+  assert.equal(bundled.bins.tasks, join(depRoot, 'node_modules', '.bin', 'hive-tasks'))
+  assert.equal(bundled.source.hive, 'path')
 
   // PATH is the second choice: no dependency bin -> the bare PATH token wins.
   const onPath = host.probeBinPlan({
