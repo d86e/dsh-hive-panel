@@ -42,7 +42,7 @@ the Hive CLI writes them.
 
 | | |
 | --- | --- |
-| **Install** | `dsh plugin --profile desktop add dsh-hive-panel` — the resident supervisor is included; there is no second package and no profile file to edit |
+| **Install** | `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'` — the resident supervisor is included; there is no second package and no profile file to edit |
 | **Supported profiles** | `desktop` (DSH Desktop) and CLI profiles such as `web`; host half and renderer ship together |
 | **License** | MIT |
 | **Permissions** | runs a fixed catalog of Hive commands through DSH's shell seam, scoped to the Session repository (git refs, `.hive/`); no extra port, no sidecar, the browser sends no path; card actions and settings are opt-in via `writable` |
@@ -108,15 +108,36 @@ compatibility with DSH 0.2.2-rc.5.
    `dependencies` and `dsh.profile.bundles` for you:
 
    ```bash
-   dsh plugin --profile desktop add dsh-hive-panel
+   dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
    ```
 
    For a CLI-managed profile use the same command with that profile name, for example
-   `dsh plugin --profile web add dsh-hive-panel`; restart with `dsh web` instead of
+   `dsh plugin --profile web add 'dsh-hive-panel@^2.1.3'`; restart with `dsh web` instead of
    the Desktop app.
 
 3. **Start DSH Desktop again.** Refreshing the page is not enough: host plugins and
    browser bundles are loaded at startup.
+
+The explicit `@^2.1.2` range matters: pnpm holds back versions published in the last 24
+hours (`minimumReleaseAge`), so a bare package name can resolve to an older build right
+after a release. Pinning the current range makes the install deterministic and still lets
+`dsh plugin update dsh-hive-panel` move within 2.x later.
+
+### Upgrading from 2.0.x
+
+A profile installed before 2.1.0 has no bundled supervisor: its settings report that the
+supervisor cannot be read and the role list is empty. While DSH Desktop is quit:
+
+1. Run `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'` (bump the range if a
+   newer version is out).
+2. In `~/.dsh/profiles/desktop/cordis.patch.yml` delete the old standalone `hive-runner`
+   plugin entry if present — the panel mounts the supervisor itself now, and a second copy
+   would be loaded twice.
+3. Start DSH Desktop and open the repository (initialise it if the panel asks).
+
+The DSH plugin manager's Update action follows the same pnpm release-age rule and may say
+"already up to date" during the first day after a release; the explicit add above is the
+reliable path, and `dsh plugin update dsh-hive-panel` keeps it current afterwards.
 
 <details>
 <summary>Manual profile edit (same result, only needed when the CLI is unavailable)</summary>

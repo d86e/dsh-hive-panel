@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.3] - 2026-12-10
+
+### Documentation
+
+- Install and upgrade commands pin the current range (dsh-hive-panel@^2.1.3): pnpm's 24h
+  release-age gate otherwise resolves an older build right after a release, which is how a
+  one-click install ended up on 2.0.x without a supervisor.
+- New "Upgrading from 2.0.x" section: re-add the pinned package, delete the old standalone
+  hive-runner entry from the profile patch (the panel mounts the supervisor itself), restart.
+  Notes that the DSH plugin manager Update action obeys the same age gate.
+
 ## [2.1.2] - 2026-12-10
 
 ### Fixed
