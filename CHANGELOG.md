@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.4] - 2026-12-10
+
+### Fixed
+
+- Bundled supervisor dsh-hive-runner 2.4.4: per-role settings list every built-in role (worker
+  included) and discover roles declared in .hive/roles.yaml; legacy queue counters in
+  .hive/limits.json are no longer shown as roles. Install range bumped to ^2.1.4.
+
 ## [2.1.3] - 2026-12-10
 
 ### Documentation

@@ -1,6 +1,6 @@
 {
   "name": "dsh-hive-panel",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "description": "Hive board and queen mode inside DSH Web: a conversation view scoped to the Session's repository, with allowlisted task-card actions over DSH's shell seam.",
   "type": "module",
   "main": "./lib/index.js",
@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@d86e/hive": "^2.9.24",
-    "dsh-hive-runner": "^2.4.3",
+    "dsh-hive-runner": "^2.4.4",
     "hive-consensus": "^1.7.1",
     "hive-runner": "^1.7.0",
     "hive-tasks": "^1.16.0",

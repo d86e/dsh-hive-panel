@@ -33,7 +33,7 @@
 
 | | |
 | --- | --- |
-| **安装** | `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'`——常驻 supervisor 已包含在内；不需要第二个包，也不用改 profile 文件 |
+| **安装** | `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.4'`——常驻 supervisor 已包含在内；不需要第二个包，也不用改 profile 文件 |
 | **支持的 profile** | `desktop`（DSH Desktop）和 CLI profile（如 `web`）；宿主端与渲染端一起发布 |
 | **许可证** | MIT |
 | **权限** | 通过 DSH 的 shell seam 运行固定的 Hive 命令集，只作用于 Session 所在仓库（git ref、`.hive/`）；不开额外端口、不起 sidecar、浏览器不传路径；任务动作与设置需显式开启 `writable` |
@@ -79,11 +79,11 @@
    下面这条命令会同时更新 `dependencies` 和 `dsh.profile.bundles`：
 
    ```bash
-   dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
+   dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.4'
    ```
 
    CLI 管理的 profile 用同样的命令换 profile 名，例如
-   `dsh plugin --profile web add 'dsh-hive-panel@^2.1.3'`；重启方式换成 `dsh web`。
+   `dsh plugin --profile web add 'dsh-hive-panel@^2.1.4'`；重启方式换成 `dsh web`。
 
    `desktop` profile 归 Electron 应用独占：npm 安装的 `dsh` 会拒绝并报
    `profile "desktop" is managed exclusively by the Electron application`。要用 DSH Desktop
@@ -91,7 +91,7 @@
 
    ```bash
    "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
-     plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
+     plugin --profile desktop add 'dsh-hive-panel@^2.1.4'
    ```
 
 3. **重新启动 DSH Desktop。** 刷新页面不够：host 插件和浏览器 bundle 都在启动时装载。
@@ -105,7 +105,7 @@
 2.1.0 之前安装的 profile 没有内置 supervisor：设置里会提示取不到 supervisor、角色列表为空。
 先完全退出 DSH Desktop，然后：
 
-1. 运行 `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'`（有更新版本就提高范围）。
+1. 运行 `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.4'`（有更新版本就提高范围）。
 2. 如果 `~/.dsh/profiles/desktop/cordis.patch.yml` 里还有旧的独立 `hive-runner` 插件条目，
    删掉它——现在由面板自己挂载 supervisor，保留会重复加载。
 3. 启动 DSH Desktop，打开仓库（面板提示初始化就点初始化）。

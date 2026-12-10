@@ -42,7 +42,7 @@ the Hive CLI writes them.
 
 | | |
 | --- | --- |
-| **Install** | `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'` — the resident supervisor is included; there is no second package and no profile file to edit |
+| **Install** | `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.4'` — the resident supervisor is included; there is no second package and no profile file to edit |
 | **Supported profiles** | `desktop` (DSH Desktop) and CLI profiles such as `web`; host half and renderer ship together |
 | **License** | MIT |
 | **Permissions** | runs a fixed catalog of Hive commands through DSH's shell seam, scoped to the Session repository (git refs, `.hive/`); no extra port, no sidecar, the browser sends no path; card actions and settings are opt-in via `writable` |
@@ -108,11 +108,11 @@ compatibility with DSH 0.2.2-rc.5.
    `dependencies` and `dsh.profile.bundles` for you:
 
    ```bash
-   dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
+   dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.4'
    ```
 
    For a CLI-managed profile use the same command with that profile name, for example
-   `dsh plugin --profile web add 'dsh-hive-panel@^2.1.3'`; restart with `dsh web` instead of
+   `dsh plugin --profile web add 'dsh-hive-panel@^2.1.4'`; restart with `dsh web` instead of
    the Desktop app.
 
    The `desktop` profile is reserved for the Electron app: an npm-installed `dsh` refuses it
@@ -121,7 +121,7 @@ compatibility with DSH 0.2.2-rc.5.
 
    ```bash
    "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
-     plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
+     plugin --profile desktop add 'dsh-hive-panel@^2.1.4'
    ```
 
 3. **Start DSH Desktop again.** Refreshing the page is not enough: host plugins and
@@ -137,7 +137,7 @@ after a release. Pinning the current range makes the install deterministic and s
 A profile installed before 2.1.0 has no bundled supervisor: its settings report that the
 supervisor cannot be read and the role list is empty. While DSH Desktop is quit:
 
-1. Run `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.3'` (bump the range if a
+1. Run `dsh plugin --profile desktop add 'dsh-hive-panel@^2.1.4'` (bump the range if a
    newer version is out).
 2. In `~/.dsh/profiles/desktop/cordis.patch.yml` delete the old standalone `hive-runner`
    plugin entry if present — the panel mounts the supervisor itself now, and a second copy
