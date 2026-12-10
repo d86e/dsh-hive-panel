@@ -981,7 +981,6 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.equal(bundled.bins.hive, join(depRoot, 'node_modules', '.bin', 'hive'))
   assert.equal(bundled.bins.tasks, join(depRoot, 'node_modules', '.bin', 'hive-tasks'))
   assert.equal(bundled.source.hive, 'path')
-
   // PATH is the second choice: no dependency bin -> the bare PATH token wins.
   const onPath = host.probeBinPlan({
     keys: ['hive'],

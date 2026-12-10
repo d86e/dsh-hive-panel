@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.2] - 2026-12-10
+
+### Fixed
+
+- Hoisted profiles (nodeLinker: hoisted) now resolve the declared dependency bins before the shared
+  node_modules/.bin links. Both @d86e/hive and hive-consensus publish a bin named "hive"; the shared
+  link could point at the older consensus CLI (1.7.1), so one-click installs ran the wrong CLI.
+  The panel now runs the @d86e/hive copy it declares (2.9.24) and falls back to PATH first.
+
 ## [2.1.1] - 2026-12-10
 
 ### Fixed
