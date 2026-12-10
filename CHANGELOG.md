@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.5] - 2026-12-11
+
+### Fixed
+
+- Bundled CLIs pick up the new-project fixes: hive 2.9.27 (init creates the empty baseline
+  commit so workers have a HEAD without staging user files), merge-on-commit 2.2.1 (trailing
+  whitespace is advisory, only leftover conflict markers block) and hive-consensus 1.7.2
+  (generated lesson frontmatter has no trailing space). Install range bumped to ^2.1.5.
+
 ## [2.1.4] - 2026-12-10
 
 ### Fixed
