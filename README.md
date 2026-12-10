@@ -115,6 +115,15 @@ compatibility with DSH 0.2.2-rc.5.
    `dsh plugin --profile web add 'dsh-hive-panel@^2.1.3'`; restart with `dsh web` instead of
    the Desktop app.
 
+   The `desktop` profile is reserved for the Electron app: an npm-installed `dsh` refuses it
+   with `profile "desktop" is managed exclusively by the Electron application`. Use the CLI
+   shipped inside DSH Desktop instead (macOS):
+
+   ```bash
+   "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
+     plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
+   ```
+
 3. **Start DSH Desktop again.** Refreshing the page is not enough: host plugins and
    browser bundles are loaded at startup.
 

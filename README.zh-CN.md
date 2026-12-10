@@ -85,6 +85,15 @@
    CLI 管理的 profile 用同样的命令换 profile 名，例如
    `dsh plugin --profile web add 'dsh-hive-panel@^2.1.3'`；重启方式换成 `dsh web`。
 
+   `desktop` profile 归 Electron 应用独占：npm 安装的 `dsh` 会拒绝并报
+   `profile "desktop" is managed exclusively by the Electron application`。要用 DSH Desktop
+   自带的 CLI（macOS）：
+
+   ```bash
+   "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
+     plugin --profile desktop add 'dsh-hive-panel@^2.1.3'
+   ```
+
 3. **重新启动 DSH Desktop。** 刷新页面不够：host 插件和浏览器 bundle 都在启动时装载。
 
 显式写 `@^2.1.2` 是有原因的：pnpm 默认 `minimumReleaseAge` 会挡掉发布不满 24 小时的版本，
