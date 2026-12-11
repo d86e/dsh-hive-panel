@@ -309,7 +309,7 @@ const fixture = mkdtempSync(join(os.tmpdir(), 'dsh-hive-panel-'))
 const repo = join(fixture, 'repo')
 mkdirSync(join(repo, '.hive', 'roles'), { recursive: true })
 writeFileSync(join(repo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code. Split work into fine-grained cards.\n')
-writeFileSync(join(repo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+writeFileSync(join(repo, '.hive', 'contract.json'), JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
 writeFileSync(join(repo, '.hive', 'events.jsonl'), '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}\n{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}\n')
 writeFileSync(join(repo, '.hive', 'limits.json'), JSON.stringify({ coder: 2, tester: 0 }))
 const fakeBin = join(fixture, 'fake-bin')
@@ -325,7 +325,7 @@ mkdirSync(other, { recursive: true })
 const repoB = join(fixture, 'repo-b')
 mkdirSync(join(repoB, '.hive', 'roles'), { recursive: true })
 writeFileSync(join(repoB, '.hive', 'roles', 'queen.md'), '# Queen B\n\nYou plan, you do not code (repo B).\n')
-writeFileSync(join(repoB, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+writeFileSync(join(repoB, '.hive', 'contract.json'), JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
 
 function defaultShellResult(spec) {
   const command = spec.command
@@ -491,7 +491,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
     assert.ok(Object.prototype.hasOwnProperty.call(outcome.body, key), 'snapshot is missing ' + key)
   }
   assert.deepEqual(Object.keys(outcome.body).sort(), ['at', 'board', 'boardError', 'contract', 'eventKinds', 'eventTotal', 'events', 'initialised', 'lanePages', 'mode', 'queen', 'repo', 'roles', 'stats', 'tasks', 'writable'])
-  assert.deepEqual(outcome.body.contract, { version: host.CONTRACT_VERSION, repoVersion: 1, status: 'current', error: null })
+  assert.deepEqual(outcome.body.contract, { version: host.CONTRACT_VERSION, repoVersion: host.CONTRACT_VERSION, status: 'current', error: null })
   for (const field of ['buttons', 'supervisorActions', 'actions', 'pauseAction', 'resumeAction']) {
     assert.equal(Object.hasOwn(outcome.body, field), false, 'the host must not emit button/action definitions: ' + field)
   }
@@ -667,7 +667,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   mkdirSync(join(perfRepo, '.hive', 'runs'), { recursive: true })
   writeFileSync(join(perfRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
   writeFileSync(join(perfRepo, '.hive', 'roles.yaml'), 'roles: []\n')
-  writeFileSync(join(perfRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  writeFileSync(join(perfRepo, '.hive', 'contract.json'), JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
   const perfEvents = [
     '{"ts":"2026-01-01T00:00:00.000Z","kind":"task_add","task":"c1","actor":"w1"}',
     '{"ts":"2026-01-02T00:00:00.000Z","kind":"task_done","task":"c1","actor":"w1"}',
@@ -1183,7 +1183,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   const batchRepo = join(fixture, 'batch-repo')
   mkdirSync(join(batchRepo, '.hive', 'roles'), { recursive: true })
   writeFileSync(join(batchRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
-  writeFileSync(join(batchRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  writeFileSync(join(batchRepo, '.hive', 'contract.json'), JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
   const batchEvents = [
     { ts: '2026-01-01T00:00:00.000Z', kind: 'task_add', actor: 'w1', task: 'c1' },
     { ts: '2026-01-02T00:00:00.000Z', kind: 'task_done', actor: 'w1', task: 'c1' },
@@ -2340,7 +2340,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   mkdirSync(join(tokenRepo, '.hive', 'roles'), { recursive: true })
   writeFileSync(join(tokenRepo, '.hive', 'roles', 'queen.md'), 'You plan and coordinate; you never write code.\n' + 'x'.repeat(30000))
   writeFileSync(join(tokenRepo, '.hive', 'roles.yaml'), 'roles: []\n')
-  writeFileSync(join(tokenRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  writeFileSync(join(tokenRepo, '.hive', 'contract.json'), JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
   const tokenShim = createCtx({
     live: new Map([['s-token', { id: 's-token', header: { id: 's-token', cwd: tokenRepo } }]]),
     cwdOf: () => tokenRepo,
@@ -2442,7 +2442,7 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   mkdirSync(join(persistRepo, '.hive', 'roles'), { recursive: true })
   writeFileSync(join(persistRepo, '.hive', 'roles', 'queen.md'), '# Queen\n\nYou plan and coordinate; you never write code.\n')
   writeFileSync(join(persistRepo, '.hive', 'roles.yaml'), 'roles: []\n')
-  writeFileSync(join(persistRepo, '.hive', 'contract.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
+  writeFileSync(join(persistRepo, '.hive', 'contract.json'), JSON.stringify({ version: host.CONTRACT_VERSION, updatedAt: '2026-12-05T00:00:00.000Z' }) + '\n')
   const markerPath = join(persistRepo, '.hive', 'queen-off')
   const persistLive = new Map([['s-persist', { id: 's-persist', header: { id: 's-persist', cwd: persistRepo } }]])
   const registrations = []

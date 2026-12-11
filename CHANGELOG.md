@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.6] - 2026-12-11
+
+### Fixed
+
+- Contract version 2: queen contracts are refreshed with the vocabulary hard rule (Chinese output
+  says 任务, never 卡/卡片), and bundled hive 2.9.28 / runner 2.4.5 share the task-only wording in
+  tool fields, tool results and supervision digests.
+
 ## [2.1.5] - 2026-12-11
 
 ### Fixed
