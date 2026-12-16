@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.7] - 2026-12-16
+
+### Fixed
+
+- Queen registration after a DSH restart/idle disposal: the registrar now passes the repository
+  cwd to setQueenSession instead of relying on live-Session cwd inference (which throws "repo is
+  required" when the agent is not loaded). The snapshot could show 女王已接管 while the supervisor
+  had no queen (监视器未响应, nothing dispatched). Prompt assemblies also re-register the queen
+  idempotently to self-heal.
+- Install range bumped to ^2.1.7 (includes the earlier 2.1.6 contract v2 / task vocabulary).
+
 ## [2.1.6] - 2026-12-11
 
 ### Fixed

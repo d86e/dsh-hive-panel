@@ -1983,15 +1983,15 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   assert.deepEqual(calls, ['s-auto'], 'prompt auto-injection must register the queen Session with the supervisor')
   assert.deepEqual(repos, [repo], 'prompt auto-injection must register the queen repository with the supervisor')
   assert.equal(section.text({ agent: autoAgent }), text, 'repeat assemblies reuse the same injection')
-  assert.deepEqual(calls, ['s-auto'], 'the supervisor registration must be idempotent')
+  assert.deepEqual(calls, ['s-auto', 's-auto'], 'repeat assemblies re-register the queen (self-heal; idempotent at the supervisor)')
   assert.deepEqual(repos, [repo], 'the supervisor repository registration must be deduplicated')
   assert.equal(section.text({ agent: plainAgent }), '', 'a Session whose cwd has no queen role file must not be injected')
-  assert.deepEqual(calls, ['s-auto'], 'a Session in another repository is never registered')
+  assert.deepEqual(calls, ['s-auto', 's-auto'], 'a Session in another repository is never registered')
   assert.deepEqual(repos, [repo], 'an uninitialised repository is never registered as a supervisor repo')
   // Card workers / delegated children share the repo cwd but must never be queens.
   const workerAgent = { session: { id: 's-worker', header: { id: 's-worker', cwd: repo, origin: 'subagent', delegationDepth: 1 } } }
   assert.equal(section.text({ agent: workerAgent }), '', 'a subagent Session must never be auto-queened')
-  assert.deepEqual(calls, ['s-auto'], 'a subagent Session must never overwrite the supervisor queen registration')
+  assert.deepEqual(calls, ['s-auto', 's-auto'], 'a subagent Session must never overwrite the supervisor queen registration')
 
   // The panel still sees the state through the normal snapshot field.
   const snap = await call(shim.routes.get('/api/hive'), { query: { op: 'snapshot', sessionId: 's-auto' } })
@@ -2080,6 +2080,21 @@ async function call(route, { method = 'GET', query = {}, body } = {}) {
   await call(route, { query: { op: 'snapshot', sessionId: 's-live' } })
   assert.deepEqual(repos, [repo], 'queen-off must not drop the repository registration')
   assert.deepEqual(removals, [], 'the panel must never call removeRepo on exit/unload')
+  // After a DSH restart the agent may not be live: snapshot registration must carry
+  // the repository explicitly instead of relying on live-Session inference.
+  const explicit = [];
+  const strictSupervisor = {
+    addRepo() {},
+    setQueenSession(sessionId, repoArg) {
+      if (typeof repoArg !== 'string' || repoArg === '') throw new TypeError('setQueenSession: repo is required');
+      explicit.push([sessionId, repoArg]);
+    },
+  };
+  const strictCtx = { get(name) { return name === 'hiveSupervisor' ? strictSupervisor : undefined; } };
+  const strictRegister = host.createQueenSessionRegistrar(strictCtx, () => {});
+  assert.equal(strictRegister('s-idle', repo), true);
+  assert.deepEqual(explicit, [['s-idle', repo]]);
+
   ok('panel init/queen-on register the queen cwd with the supervisor (idempotent, initialised repos only, one-way)')
 }
 
