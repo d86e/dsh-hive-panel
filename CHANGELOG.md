@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.9] - 2026-12-16
+
+### Changed
+
+- Contract version 4: no blocking calls from the queen session (hive_run_round / hive_ops
+  test-build actions); one-sentence, ideally one-word first reply; bundled hive 2.9.32.
+
 ## [2.1.8] - 2026-12-16
 
 ### Changed
