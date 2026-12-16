@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.0] - 2026-12-16
+
+### Added
+
+- Contract version 5: the queen replies to the human in one sentence then hands the goal to
+  hive_plan; the 军师 (planner) subagent writes the task tree in the background and its summary
+  returns as a message. Bundled runner 2.4.6 and hive 2.9.33 (planner role).
+
 ## [2.1.9] - 2026-12-16
 
 ### Changed
