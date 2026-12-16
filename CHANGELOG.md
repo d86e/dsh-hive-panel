@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.2] - 2026-12-16
+
+### Fixed
+
+- Role limits no longer show a dash for roles without an explicit cap or while the supervisor
+  is unavailable: the effective default (supervisor defaultRoleConcurrency, else 5) is shown
+  as a number.
+
 ## [2.2.1] - 2026-12-16
 
 ### Fixed
