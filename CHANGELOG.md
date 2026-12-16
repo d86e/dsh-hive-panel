@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.1.8] - 2026-12-16
+
+### Changed
+
+- Contract version 3: refreshed queen contracts add the human-facing communication rules
+  (answer first, plain language, no blocking on workers, private reasoning) and override
+  Quiet Mode for the queen. Bundled hive 2.9.31.
+
 ## [2.1.7] - 2026-12-16
 
 ### Fixed
