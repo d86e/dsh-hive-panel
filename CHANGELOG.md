@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.1] - 2026-12-16
+
+### Fixed
+
+- Contract refresh no longer requires the queen to be active: a repository with a persistent
+  queen-off marker still upgrades its role contracts and (via hive init --force) receives the
+  planner role. Previously /queen off froze a repo at its old contract forever.
+
 ## [2.2.0] - 2026-12-16
 
 ### Added
