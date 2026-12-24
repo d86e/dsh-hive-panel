@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.9] - 2026-12-24
+
+### Changed
+
+- Bundled runner 2.4.9: DSH subagent entries show the task title instead of the task id.
+
 ## [2.2.8] - 2026-12-24
 
 ### Changed
