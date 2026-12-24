@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.11] - 2026-12-24
+
+### Fixed
+
+- The events drawer CSS was only updated in the readable stylesheet block, while the injected
+  HIVE_PANEL_CSS still carried the old 400px drawer height: collapsed state left a huge empty
+  gap. The embedded stylesheet now hides the list when collapsed (auto height, header only)
+  and expands as a 66% overlay.
+
 ## [2.2.10] - 2026-12-24
 
 ### Changed
