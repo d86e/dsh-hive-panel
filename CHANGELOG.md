@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.3] - 2026-12-24
+
+### Fixed
+
+- The mode toggle is labelled Freeze/Unfreeze (冻结/解冻) instead of Pause/Resume, so it is no
+  longer confused with the supervisor pause/resume buttons. Freezing is a persistent hive mode
+  ref (tasks mode) that skips all non-fix tasks; supervisor pause does not clear it.
+
 ## [2.2.2] - 2026-12-16
 
 ### Fixed
