@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.6] - 2026-12-24
+
+### Fixed
+
+- Bundled runner 2.4.7: ready cache now invalidates when freeze mode or role caps change.
+
 ## [2.2.5] - 2026-12-24
 
 ### Changed
