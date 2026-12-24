@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.5] - 2026-12-24
+
+### Changed
+
+- Freeze is no longer a toolbar/help action. The freeze control lives at the bottom of
+  Settings -> Other with an explanation; only while the repository is frozen does the
+  highlighted banner show, carrying the Unfreeze button.
+
 ## [2.2.4] - 2026-12-24
 
 ### Fixed
