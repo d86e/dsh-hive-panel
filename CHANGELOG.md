@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.10] - 2026-12-24
+
+### Changed
+
+- Bundled runner 2.4.10: heartbeat-warn and queen-boundary-violation no longer send digests.
+
 ## [2.2.9] - 2026-12-24
 
 ### Changed
