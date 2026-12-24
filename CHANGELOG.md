@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.7] - 2026-12-24
+
+### Changed
+
+- Bundled runner 2.4.8: heartbeat-warn no longer wakes the queen with a digest.
+
 ## [2.2.6] - 2026-12-24
 
 ### Fixed
