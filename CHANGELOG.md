@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.8] - 2026-12-24
+
+### Changed
+
+- Event panel is collapsible: default collapsed to its header bar at the bottom, giving the
+  lanes the full height. Expanding it opens a 66% overlay above the lanes; only the header
+  stays visible when collapsed.
+
 ## [2.2.7] - 2026-12-24
 
 ### Changed
