@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.12] - 2026-12-24
+
+### Fixed
+
+- ensureHivePanelCss now replaces the text of an existing style[data-hive-panel-css]
+  tag. A long-lived host page previously kept the old stylesheet after a panel update
+  (old 45vh events-drawer height), so collapsed events still left a huge blank area
+  even though the new CSS was in the bundle.
+
 ## [2.2.11] - 2026-12-24
 
 ### Fixed
