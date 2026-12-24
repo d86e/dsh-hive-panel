@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.4] - 2026-12-24
+
+### Fixed
+
+- The freeze banner now actually carries an Unfreeze button (mode=free); before it rendered text only,
+  so the only visible toggle was the confusing toolbar freeze action.
+
 ## [2.2.3] - 2026-12-24
 
 ### Fixed
