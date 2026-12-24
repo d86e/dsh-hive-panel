@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [2.2.13] - 2026-12-24
+
+### Changed
+
+- The events expand/collapse caret is larger (16px, 18px hit box, stronger color) and the
+  toggle gets a hover background, so the control is visible and obviously clickable.
+
 ## [2.2.12] - 2026-12-24
 
 ### Fixed
